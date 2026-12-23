@@ -1,0 +1,13 @@
+[gd_resource type="ShaderMaterial" load_steps=3 format=3]
+
+[ext_resource type="Shader" path="res://shaders/leaf.gdshader" id="1_iy5xc"]
+[ext_resource type="Texture2D" path="res://art/tex/sakura.png" id="2_4wp8f"]
+
+[resource]
+resource_name = "sakura"
+render_priority = 0
+shader = ExtResource("1_iy5xc")
+shader_parameter/tex = ExtResource("2_4wp8f")
+shader_parameter/tint = null
+shader_parameter/sway = 0.1
+shader_parameter/glow = 0.035

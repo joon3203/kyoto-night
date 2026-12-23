@@ -1,0 +1,17 @@
+[gd_resource type="StandardMaterial3D" load_steps=4 format=3]
+
+[ext_resource type="Texture2D" path="res://art/tex/cloth_a.jpg" id="1_guyvj"]
+[ext_resource type="Texture2D" path="res://art/tex/cloth_n.png" id="2_002qv"]
+[ext_resource type="Texture2D" path="res://art/tex/cloth_r.jpg" id="3_y5osf"]
+
+[resource]
+resource_name = "kimono"
+cull_mode = 2
+albedo_color = Color(0.075, 0.095, 0.19, 1)
+albedo_texture = ExtResource("1_guyvj")
+roughness_texture = ExtResource("3_y5osf")
+normal_enabled = true
+normal_texture = ExtResource("2_002qv")
+rim_enabled = true
+rim = 0.35
+rim_tint = 0.6

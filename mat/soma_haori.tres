@@ -1,0 +1,14 @@
+[gd_resource type="ShaderMaterial" load_steps=4 format=3]
+
+[ext_resource type="Shader" path="res://shaders/haori.gdshader" id="1_ij2x6"]
+[ext_resource type="Texture2D" path="res://art/tex/cloth_n.png" id="2_wf5sd"]
+[ext_resource type="Texture2D" path="res://art/tex/cloth_a.jpg" id="3_texpe"]
+
+[resource]
+resource_name = "soma_haori"
+render_priority = 0
+shader = ExtResource("1_ij2x6")
+shader_parameter/tex = ExtResource("3_texpe")
+shader_parameter/nrm = ExtResource("2_wf5sd")
+shader_parameter/base = Color(0.8, 0.83, 0.86, 1)
+shader_parameter/hem = Color(0.22, 0.56, 0.68, 1)

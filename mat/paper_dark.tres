@@ -1,0 +1,10 @@
+[gd_resource type="StandardMaterial3D" load_steps=3 format=3]
+
+[ext_resource type="Texture2D" path="res://art/tex/paper_a.jpg" id="1_eun3s"]
+[ext_resource type="Texture2D" path="res://art/tex/paper_r.jpg" id="2_un2ng"]
+
+[resource]
+resource_name = "paper_dark"
+albedo_color = Color(0.3, 0.3, 0.33, 1)
+albedo_texture = ExtResource("1_eun3s")
+roughness_texture = ExtResource("2_un2ng")

@@ -1,0 +1,13 @@
+[gd_resource type="ShaderMaterial" load_steps=3 format=3]
+
+[ext_resource type="Shader" path="res://shaders/leaf.gdshader" id="1_6jt3h"]
+[ext_resource type="Texture2D" path="res://art/tex/pine.png" id="2_phmtc"]
+
+[resource]
+resource_name = "pine"
+render_priority = 0
+shader = ExtResource("1_6jt3h")
+shader_parameter/tex = ExtResource("2_phmtc")
+shader_parameter/tint = Color(1.3, 1.3, 1.2, 1)
+shader_parameter/sway = 0.03
+shader_parameter/glow = null

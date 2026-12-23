@@ -1,0 +1,14 @@
+[gd_resource type="StandardMaterial3D" load_steps=4 format=3]
+
+[ext_resource type="Texture2D" path="res://art/tex/cloth_a.jpg" id="1_iyubg"]
+[ext_resource type="Texture2D" path="res://art/tex/cloth_n.png" id="2_y6k5i"]
+[ext_resource type="Texture2D" path="res://art/tex/cloth_r.jpg" id="3_m8syb"]
+
+[resource]
+resource_name = "cap_hakama"
+cull_mode = 2
+albedo_color = Color(0.085, 0.085, 0.1, 1)
+albedo_texture = ExtResource("1_iyubg")
+roughness_texture = ExtResource("3_m8syb")
+normal_enabled = true
+normal_texture = ExtResource("2_y6k5i")

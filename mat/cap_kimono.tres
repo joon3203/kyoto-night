@@ -1,0 +1,14 @@
+[gd_resource type="StandardMaterial3D" load_steps=4 format=3]
+
+[ext_resource type="Texture2D" path="res://art/tex/cloth_a.jpg" id="1_h5laf"]
+[ext_resource type="Texture2D" path="res://art/tex/cloth_n.png" id="2_34m8w"]
+[ext_resource type="Texture2D" path="res://art/tex/cloth_r.jpg" id="3_u4b33"]
+
+[resource]
+resource_name = "cap_kimono"
+cull_mode = 2
+albedo_color = Color(0.06, 0.06, 0.075, 1)
+albedo_texture = ExtResource("1_h5laf")
+roughness_texture = ExtResource("3_u4b33")
+normal_enabled = true
+normal_texture = ExtResource("2_34m8w")

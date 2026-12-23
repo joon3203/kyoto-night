@@ -1,0 +1,13 @@
+[gd_resource type="ShaderMaterial" load_steps=3 format=3]
+
+[ext_resource type="Shader" path="res://shaders/leaf.gdshader" id="1_lxwxa"]
+[ext_resource type="Texture2D" path="res://art/tex/leaf.png" id="2_vdsph"]
+
+[resource]
+resource_name = "leaf"
+render_priority = 0
+shader = ExtResource("1_lxwxa")
+shader_parameter/tex = ExtResource("2_vdsph")
+shader_parameter/tint = null
+shader_parameter/sway = 0.05
+shader_parameter/glow = null

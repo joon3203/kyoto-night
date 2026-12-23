@@ -1,0 +1,14 @@
+[gd_resource type="ShaderMaterial" load_steps=4 format=3]
+
+[ext_resource type="Shader" path="res://shaders/cloth.gdshader" id="1_2fhyf"]
+[ext_resource type="Texture2D" path="res://art/tex/cloth_n.png" id="2_wd72y"]
+[ext_resource type="Texture2D" path="res://art/tex/cloth_a.jpg" id="3_cf24q"]
+
+[resource]
+resource_name = "noren_b"
+render_priority = 0
+shader = ExtResource("1_2fhyf")
+shader_parameter/tex = ExtResource("3_cf24q")
+shader_parameter/nrm = ExtResource("2_wd72y")
+shader_parameter/tint = Color(0.42, 0.06, 0.045, 1)
+shader_parameter/sway = null

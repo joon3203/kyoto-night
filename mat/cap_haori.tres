@@ -1,0 +1,14 @@
+[gd_resource type="ShaderMaterial" load_steps=4 format=3]
+
+[ext_resource type="Shader" path="res://shaders/haori.gdshader" id="1_w78ar"]
+[ext_resource type="Texture2D" path="res://art/tex/cloth_n.png" id="2_cx5vf"]
+[ext_resource type="Texture2D" path="res://art/tex/cloth_a.jpg" id="3_47hpy"]
+
+[resource]
+resource_name = "cap_haori"
+render_priority = 0
+shader = ExtResource("1_w78ar")
+shader_parameter/tex = ExtResource("3_47hpy")
+shader_parameter/nrm = ExtResource("2_cx5vf")
+shader_parameter/base = Color(0.035, 0.035, 0.05, 1)
+shader_parameter/hem = Color(0.6, 0.08, 0.05, 1)

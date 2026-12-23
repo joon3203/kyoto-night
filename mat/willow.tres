@@ -1,0 +1,13 @@
+[gd_resource type="ShaderMaterial" load_steps=3 format=3]
+
+[ext_resource type="Shader" path="res://shaders/leaf.gdshader" id="1_653bt"]
+[ext_resource type="Texture2D" path="res://art/tex/willow.png" id="2_qmraq"]
+
+[resource]
+resource_name = "willow"
+render_priority = 0
+shader = ExtResource("1_653bt")
+shader_parameter/tex = ExtResource("2_qmraq")
+shader_parameter/tint = null
+shader_parameter/sway = 0.34
+shader_parameter/glow = null

@@ -1,0 +1,12 @@
+[gd_resource type="StandardMaterial3D" load_steps=4 format=3]
+
+[ext_resource type="Texture2D" path="res://art/tex/bark_a.jpg" id="1_2h0b3"]
+[ext_resource type="Texture2D" path="res://art/tex/bark_n.png" id="2_xtnk2"]
+[ext_resource type="Texture2D" path="res://art/tex/bark_r.jpg" id="3_7axhn"]
+
+[resource]
+resource_name = "bark"
+albedo_texture = ExtResource("1_2h0b3")
+roughness_texture = ExtResource("3_7axhn")
+normal_enabled = true
+normal_texture = ExtResource("2_xtnk2")

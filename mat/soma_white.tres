@@ -1,0 +1,14 @@
+[gd_resource type="StandardMaterial3D" load_steps=4 format=3]
+
+[ext_resource type="Texture2D" path="res://art/tex/cloth_a.jpg" id="1_d7q5s"]
+[ext_resource type="Texture2D" path="res://art/tex/cloth_n.png" id="2_45a6i"]
+[ext_resource type="Texture2D" path="res://art/tex/cloth_r.jpg" id="3_jkq1u"]
+
+[resource]
+resource_name = "soma_white"
+cull_mode = 2
+albedo_color = Color(0.85, 0.84, 0.8, 1)
+albedo_texture = ExtResource("1_d7q5s")
+roughness_texture = ExtResource("3_jkq1u")
+normal_enabled = true
+normal_texture = ExtResource("2_45a6i")

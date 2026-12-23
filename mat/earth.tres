@@ -1,0 +1,12 @@
+[gd_resource type="StandardMaterial3D" load_steps=4 format=3]
+
+[ext_resource type="Texture2D" path="res://art/tex/earth_a.jpg" id="1_b4kun"]
+[ext_resource type="Texture2D" path="res://art/tex/earth_n.png" id="2_0k68f"]
+[ext_resource type="Texture2D" path="res://art/tex/earth_r.jpg" id="3_s78ep"]
+
+[resource]
+resource_name = "earth"
+albedo_texture = ExtResource("1_b4kun")
+roughness_texture = ExtResource("3_s78ep")
+normal_enabled = true
+normal_texture = ExtResource("2_0k68f")

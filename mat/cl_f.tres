@@ -1,0 +1,14 @@
+[gd_resource type="ShaderMaterial" load_steps=4 format=3]
+
+[ext_resource type="Shader" path="res://shaders/cloth.gdshader" id="1_fgxiu"]
+[ext_resource type="Texture2D" path="res://art/tex/cloth_n.png" id="2_y3s4q"]
+[ext_resource type="Texture2D" path="res://art/tex/cloth_a.jpg" id="3_vmdv2"]
+
+[resource]
+resource_name = "cl_f"
+render_priority = 0
+shader = ExtResource("1_fgxiu")
+shader_parameter/tex = ExtResource("3_vmdv2")
+shader_parameter/nrm = ExtResource("2_y3s4q")
+shader_parameter/tint = Color(0.72, 0.27, 0.2, 1)
+shader_parameter/sway = null

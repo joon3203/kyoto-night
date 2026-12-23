@@ -1,0 +1,16 @@
+[gd_resource type="StandardMaterial3D" load_steps=4 format=3]
+
+[ext_resource type="Texture2D" path="res://art/tex/wood_a.jpg" id="1_38psu"]
+[ext_resource type="Texture2D" path="res://art/tex/wood_n.png" id="2_isn17"]
+[ext_resource type="Texture2D" path="res://art/tex/wood_r.jpg" id="3_uuqe8"]
+
+[resource]
+resource_name = "hair"
+albedo_color = Color(0.13, 0.12, 0.14, 1)
+albedo_texture = ExtResource("1_38psu")
+roughness = 0.55
+roughness_texture = ExtResource("3_uuqe8")
+normal_enabled = true
+normal_texture = ExtResource("2_isn17")
+anisotropy_enabled = true
+anisotropy = 0.6
