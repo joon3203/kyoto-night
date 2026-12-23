@@ -1,6 +1,6 @@
 extends CharacterBody3D
 ## 렌 — 이동, 파쿠르, 검술
-enum S {MOVE, AIR, ATTACK, BLOCK, PATH, ROLL, THROW, HIT, KILL, DEAD, HANG, WALLRUN, LEAP, GRAPPLE, ZIP, SLIDE, HIDE, LOCK, SPECIAL}
+enum S {MOVE, AIR, ATTACK, BLOCK, PATH, ROLL, THROW, HIT, KILL, DEAD, HANG, WALLRUN, LEAP, GRAPPLE, ZIP, SLIDE, HIDE, LOCK, SPECIAL, RIDE}
 const GR := 19.0
 var st: int = S.MOVE
 var t := 0.0          # 남은 시간
@@ -78,6 +78,311 @@ var smi: MeshInstance3D
 var rope: MeshInstance3D
 var attrs: CameraAttributesPractical
 
+var item = null
+var look := "ren"
+var lock = null
+var counter := 0.0
+var cfoe = null
+var mount = null
+var mine = null
+var pfist := 0
+var spear: Node3D
+func set_look(k: String, col := Color.WHITE) -> void:
+	if k == look: return
+	var model: String = {"ren": "hero"}.get(k, k)
+	var was := h.cur
+	h.queue_free()
+	h = Human.new()
+	add_child(h)
+	h.setup(model)
+	if k in ["man", "haru"] and col != Color.WHITE: h.tint(col, col * .6)
+	h.glow_layer()
+	h.rotation = Vector3(0, face, 0)
+	h.play(was if was != "" else "Idle_Loop", 0)
+	look = k
+	smi.visible = k == "ren" and h.visible
+	G.game.town.on_look()
+func has_sword() -> bool: return look in ["ren", "sh"]
+func toggle_sword() -> void:
+	if st != S.MOVE or item: return
+	if h.drawn:
+		h.sword(false)
+		armed = 0
+		Snd.at("click", global_position + Vector3.UP, -2)
+	else:
+		draw_sword()
+		armed = 1e9
+## 옷 뺏기
+func strip() -> void:
+	if st != S.MOVE or item or carry: return
+	var b = strip_target()
+	if b == null: return
+	b.stripped = true
+	reach(b, "Fixing_Kneeling", 1.0)
+	var k: String = b.model if b.get("model") != null else "sh"
+	var c: Color = b.col if b.get("col") != null else Color.WHITE
+	await get_tree().create_timer(.9, false).timeout
+	if st == S.DEAD: return
+	FX.puff(get_parent(), global_position + Vector3(0, 1, 0), Color(.5, .5, .56, .4), 14, 1.8, .4, .6, .2)
+	Snd.at("hay", global_position, -2)
+	set_look(k, c)
+	if b.get("model") != null: b.h.tint(Color(.75, .72, .66), Color(.7, .68, .6))
+	G.game.hud.say("대원으로 변장했다" if k == "sh" else "옷을 바꿔 입었다", 1.4)
+func strip_target():
+	for n in G.folk:
+		if is_instance_valid(n) and n.m == n.M.DOWN and not n.stripped and n.global_position.distance_to(global_position) < 1.9: return n
+	for g in G.guards:
+		if is_instance_valid(g) and (g.dead or g.down) and not g.gone and not g.stripped and g.kind == "sh" and g.global_position.distance_to(global_position) < 1.9: return g
+	return null
+func undress() -> void:
+	if look == "ren": return
+	set_look("ren")
+	FX.puff(get_parent(), global_position + Vector3(0, 1, 0), Color(.5, .5, .56, .5), 18, 2.4, .45, .6, .2)
+func reach(q, anim: String, t_: float) -> void:
+	var u := flat(q.global_position - global_position)
+	if u.length() > .1: face = atan2(u.x, u.z)
+	go(S.THROW, t_)
+	h.play(anim, .1, 1.6, true)
+
+# ───────────────────────── 맨손, 발차기, 물건 ─────────────────────────
+func npc_target(r := 2.3):
+	var b = null
+	var w := wish()
+	var f := w.normalized() if w.length() > .3 else fdir()
+	for n in G.folk:
+		if not is_instance_valid(n) or n.scripted or n.is_down(): continue
+		var v := flat(n.global_position - global_position)
+		if absf(n.global_position.y - global_position.y) > 1.3 or v.length() > r or (v.length() > .6 and v.normalized().dot(f) < .3): continue
+		r = v.length()
+		b = n
+	return b
+func fist_target():
+	var g = find_target(2.6)
+	var n = npc_target(2.4)
+	if n and (g == null or n.global_position.distance_to(global_position) < g.global_position.distance_to(global_position)): return n
+	return g if g else n
+func punch() -> void:
+	tgt = fist_target()
+	pfist = (pfist + 1) % 3 if el < .75 and st == S.ATTACK or st == S.MOVE and el < .35 else 0
+	cur = [{"anim": "Punch_Cross", "sp": 1.7, "hit": .15, "dur": .36}, {"anim": "Melee_Hook", "sp": 1.7, "hit": .17, "dur": .40}, {"anim": "Kick", "sp": 1.5, "hit": .20, "dur": .50}][pfist].duplicate()
+	cur["k"] = "fist"
+	cur["reach"] = 2.0
+	cur["dmg"] = 1
+	hit_done = false
+	go(S.ATTACK, cur.dur)
+	h.play(cur.anim, .05, cur.sp, true)
+	Snd.at("swing0", global_position + Vector3.UP, -7)
+func fist_hit() -> void:
+	if tgt == null or not is_instance_valid(tgt): return
+	var u := flat(tgt.global_position - global_position)
+	if u.length() > 2.0: return
+	u = u.normalized()
+	var hard := pfist == 2
+	shake = .07 + .08 * int(hard)
+	G.game.hitstop(.05 + .04 * int(hard))
+	if tgt in G.folk:
+		tgt.punched(u, hard)
+		G.game.town.crime("punch", tgt.global_position, 1)
+	else:
+		Snd.at("punch%d" % int(hard), tgt.eye(), 3)
+		if hard: tgt.launch(u * 5.0 + Vector3(0, 2, 0), true)
+		else:
+			if tgt.ai != tgt.A.ALERT: G.game.town.crime("guard", tgt.global_position, 1)
+			tgt.stagger(.6)
+			if tgt.ai != tgt.A.ALERT: tgt.raise(false)
+		add_ki(4)
+func kick() -> void:
+	if item or carry or not st in [S.MOVE, S.ATTACK, S.BLOCK] or not is_on_floor(): return
+	crouch = false
+	h.trail_on = false
+	tgt = fist_target()
+	var w := wish()
+	if tgt == null and w.length() > .3: face = atan2(w.x, w.z)
+	cur = {"anim": "Kick", "k": "kick", "sp": 1.55, "hit": .19, "dur": .46, "reach": 2.1, "dmg": 1}
+	hit_done = false
+	go(S.ATTACK, cur.dur)
+	h.play("Kick", .04, 1.55, true)
+	Snd.at("swing1", global_position + Vector3.UP, -3)
+func kick_hit() -> void:
+	var c := global_position + fdir() * .9 + Vector3(0, .7, 0)
+	for q in G.game.town.props.duplicate():
+		if is_instance_valid(q) and not q.held and q.center().distance_to(c) < 1.15:
+			var v := fdir() * 11.0
+			var b = near_dir(q.center(), 13)
+			if b: v = (b.global_position + Vector3(0, 1.0, 0) - q.center()).normalized() * 13.0
+			q.launch(v + Vector3(0, 2.2, 0))
+			Snd.at("knock", c, 4)
+			shake = .1
+			return
+	if tgt == null or not is_instance_valid(tgt): return
+	var u := flat(tgt.global_position - global_position)
+	if u.length() > 2.2: return
+	u = u.normalized()
+	Snd.at("punch1", tgt.global_position + Vector3.UP, 5)
+	FX.dust(get_parent(), tgt.global_position + Vector3(0, .9, 0), 6)
+	G.game.hitstop(.08)
+	shake = .18
+	if tgt in G.folk:
+		tgt.knock(u * 6.5 + Vector3(0, 2.2, 0), true)
+		G.game.town.crime("punch", tgt.global_position, 1)
+	else:
+		tgt.launch(u * 8.5 + Vector3(0, 1.9, 0), true)
+		add_ki(10)
+## 던지는 방향 근처의 상대
+func near_dir(o: Vector3, r: float):
+	var b = null
+	var bs := .90
+	var f := aim()
+	for L in [G.guards, G.folk]:
+		for g in L:
+			if not is_instance_valid(g) or g.get("dead") or g.get("gone") or (L == G.folk and (g.is_down() or b != null)): continue
+			var v: Vector3 = g.global_position + Vector3(0, 1.1, 0) - o
+			if v.length() > r: continue
+			var k := v.normalized().dot(f)
+			if k > bs:
+				bs = k
+				b = g
+	return b
+func lift(q) -> void:
+	if item or st != S.MOVE: return
+	h.sword(false)
+	crouch = false
+	reach(q, "PickUp_Table", .32)
+	item = q
+	q.grab()
+	Snd.at("knock", global_position, -8)
+func put_item() -> void:
+	if item == null: return
+	var q = item
+	item = null
+	q.global_position = global_position + fdir() * .9 + Vector3(0, .15, 0)
+	q.rotation = Vector3.ZERO
+	q.drop()
+func throw_item() -> void:
+	var q = item
+	item = null
+	var o := global_position + Vector3(0, 1.9, 0) + aim() * .6
+	var b = near_dir(o, 24)
+	face = atan2(aim().x, aim().z)
+	go(S.THROW, .42)
+	h.play("Lift_Throw", .05, 1.6, true)
+	h.at_time(.18)
+	Snd.at("swing2", global_position + Vector3.UP, 0)
+	q.global_position = o
+	var v := aim() * 14 + Vector3(0, 3.0, 0)
+	if b:
+		var c: Vector3 = b.global_position + Vector3(0, 1.0, 0) - o
+		var T := maxf(.12, c.length() / 17.0)
+		v = c / T + Vector3(0, 4.9 * T, 0)
+	q.launch(v)
+func item_tick() -> void:
+	if item == null: return
+	if not is_instance_valid(item):
+		item = null
+		return
+	var a := h.bone_pos("hand_l")
+	var b := h.bone_pos("hand_r")
+	var y := .1 if item.kind != "andon" else -.75
+	item.global_transform = Transform3D(Basis(Vector3.UP, face), (a + b) / 2 + Vector3(0, y, 0))
+
+# ───────────────────────── 말 ─────────────────────────
+func mount_up(b) -> void:
+	if item: put_item()
+	if carry: drop_body()
+	if b.rider != null and b.rider != self:
+		var r = b.rider
+		r.launch(Vector3(cos(b.face), .5, -sin(b.face)) * 5, true)
+		G.game.hud.say("끌어내렸다", .8)
+	elif b.tied and not b.owned:
+		G.game.town.crime("horse", global_position, 1)
+	if b.runaway:
+		b.runaway = false
+		G.game.town.money(8)
+		G.game.hud.say("말을 진정시켰다", 1.2)
+	mount = b
+	mine = b
+	b.owned = true
+	b.rider = self
+	b.tied = false
+	b.called = false
+	h.sword(false)
+	crouch = false
+	cs.disabled = true
+	velocity = Vector3.ZERO
+	go(S.RIDE)
+	Snd.at("neigh", b.center(), -6)
+	h.play("Ride_Loop", .2)
+func dismount(v := Vector3.ZERO) -> void:
+	var b = mount
+	mount = null
+	cs.disabled = false
+	if b == null or not is_instance_valid(b): return
+	b.rider = null
+	var s := Vector3(cos(b.face), 0, -sin(b.face))
+	var o: Vector3 = b.global_position + Vector3(0, .1, 0)
+	if v == Vector3.ZERO:
+		for k in [s, -s, -b.fdir() * 1.5]:
+			if G.ray(b.center(), b.center() + k * 1.1).is_empty():
+				o += k * .95
+				break
+		global_position = o
+	else: global_position = b.seat() + Vector3(0, .9, 0)
+	h.rotation = Vector3(0, face, 0)
+	velocity = v
+	go(S.MOVE if v == Vector3.ZERO else S.AIR)
+	fallv = 0
+func tick_ride(d: float) -> void:
+	if not is_instance_valid(mount) or mount.rider != self:
+		mount = null
+		cs.disabled = false
+		go(S.MOVE)
+		return
+	var w := wish()
+	var fast := Input.is_action_pressed("run") and ctrl
+	var want := 0.0 if w.length() < .2 else 13.5 if fast else 6.8
+	mount.drive(w, want, d)
+	speed = mount.sp
+	global_position = mount.seat()
+	face = mount.face
+	h.rotation = Vector3(mount.v.rotation.x, face, mount.v.rotation.z * 1.2)
+	if t <= 0: h.play("Ride_Fast_Loop" if speed > 7 else "Ride_Loop", .2, 1.0 if speed <= 7 else speed / 9.0)
+	if t <= .2 and h.trail_on: h.trail_on = false
+	run_ride_ev()
+	if buffer > 0 and t <= .12:
+		buffer = 0
+		ride_slash()
+var rev := -1.0
+var rside := 1.0
+func ride_slash() -> void:
+	undress()
+	h.sword(true)
+	armed = 5
+	rside = signf(fdir().cross(fwd().rotated(Vector3.UP, 0.0)).y)
+	var b = nearest(4.5)
+	if b: rside = signf(fdir().cross(flat(b.global_position - global_position)).y)
+	if rside == 0: rside = 1
+	t = .62
+	h.play("Ride_Slash_L" if rside > 0 else "Ride_Slash_R", .05, 1.25, true)
+	h.trail_on = true
+	h.trail_col = Color(.75, .86, 1.0)
+	rev = .20
+	Snd.at("heavy%d" % (randi() % 3), global_position + Vector3.UP, 0)
+func run_ride_ev() -> void:
+	if rev < 0: return
+	rev -= get_physics_process_delta_time()
+	if rev > 0: return
+	rev = -1
+	var c := global_position + Vector3(cos(face), 0, -sin(face)) * rside + fdir() * .5
+	for g in G.guards:
+		if g.dead or g.gone or absf(g.global_position.y - mount.global_position.y) > 1.8 or flat(g.global_position - c).length() > 2.4: continue
+		if g.horse != null or g.boss or g.kind == "brute": g.launch(flat(g.global_position - global_position).normalized() * 6 + Vector3(0, 2.5, 0), true)
+		else:
+			G.game.town.crime("kill", g.global_position, 2)
+			cut(g, "spin")
+		add_ki(8)
+		G.game.hitstop(.07)
+		shake = .14
+
 func _ready() -> void:
 	G.player = self
 	collision_layer = 2
@@ -152,6 +457,12 @@ func reset(p: Vector3, y: float) -> void:
 	crouch = false
 	hidden = false
 	carry = null
+	if mount and is_instance_valid(mount): mount.rider = null
+	mount = null
+	item = null
+	lock = null
+	counter = 0
+	if look != "ren": set_look("ren")
 	cine = {}
 	events = []
 	mhp = 5 + G.up("hp")
@@ -202,8 +513,37 @@ func _unhandled_input(e: InputEvent) -> void:
 	elif e.is_action_pressed("smoke"): smoke()
 	elif e.is_action_pressed("grapple"): grapple()
 	elif e.is_action_pressed("moon"): moon_slash()
+	elif e.is_action_pressed("kick"): kick()
+	elif e.is_action_pressed("strip"): strip()
+	elif e.is_action_pressed("sheath"): toggle_sword()
+	elif e.is_action_pressed("lock"): toggle_lock()
+	elif e.is_action_pressed("call"): whistle()
 
+func toggle_lock() -> void:
+	if lock:
+		lock = null
+		return
+	var b = null
+	var bs := .4
+	for g in G.guards:
+		if g.dead or g.gone or g.global_position.distance_to(global_position) > 22: continue
+		var k: float = (g.global_position - global_position).normalized().dot(fwd()) - g.global_position.distance_to(global_position) * .02
+		if k > bs:
+			bs = k
+			b = g
+	lock = b
+func whistle() -> void:
+	Snd.ui("call", -4)
+	if mine == null or not is_instance_valid(mine):
+		G.game.hud.toast("부를 말이 없다")
+		return
+	if mine.rider != null: return
+	if mine.global_position.distance_to(global_position) > 55:
+		var o: Array = G.game.WAY.filter(func(q): return q.distance_to(global_position) > 24 and q.distance_to(global_position) < 55 and not G.game.town.on_screen(q))
+		if o.size(): mine.global_position = o[randi() % o.size()] + Vector3(0, .1, 0)
+	mine.come(global_position)
 func draw_sword() -> void:
+	if not has_sword(): undress()
 	if not h.drawn:
 		Snd.at("draw", global_position + Vector3.UP, -5)
 		h.sword(true)
@@ -220,7 +560,7 @@ func wish() -> Vector3:
 	var i := Input.get_vector("left", "right", "back", "fwd")
 	var f := fwd()
 	return (f * i.y + Vector3(-f.z, 0, f.x) * i.x).limit_length(1)
-func running() -> bool: return ctrl and Input.is_action_pressed("run") and not crouch and carry == null
+func running() -> bool: return ctrl and Input.is_action_pressed("run") and not crouch and carry == null and item == null
 
 # ───────────────────────── 매 틱 ─────────────────────────
 func _physics_process(d: float) -> void:
@@ -236,6 +576,8 @@ func _physics_process(d: float) -> void:
 	wcd -= d
 	ptime += d
 	poise = minf(3, poise + d * .45)
+	counter -= d
+	if lock and (not is_instance_valid(lock) or lock.dead or lock.gone or lock.global_position.distance_to(global_position) > 26): lock = nearest(12) if is_instance_valid(lock) and lock.dead else null
 	run_events()
 	var w := wish()
 	var hv := flat(velocity)
@@ -275,6 +617,7 @@ func _physics_process(d: float) -> void:
 		S.ZIP: tick_zip(d); cam_tick(d); return
 		S.HIDE: tick_hide(w); cam_tick(d); return
 		S.SPECIAL: cam_tick(d); return
+		S.RIDE: tick_ride(d); cam_tick(d); return
 	if st in [S.PATH, S.LEAP, S.HANG, S.WALLRUN, S.GRAPPLE, S.ZIP, S.HIDE]: # 이번 틱에 바뀐 경우
 		cam_tick(d)
 		return
@@ -309,12 +652,13 @@ func tick_move(d: float, w: Vector3, hv: Vector3, fl: bool) -> Vector3:
 	var wade := global_position.y < City.BED + .4
 	var v := (2.2 if crouch else 8.0 if run else 4.5) * (1 + .08 * G.up("run")) * (.6 if wade else 1.0)
 	if carry: v = 2.3
+	if item: v = 4.2 if Input.is_action_pressed("run") else 3.0
 	if fl and w.length() > .3: step_over(w.normalized())
 	hv = hv.move_toward(w * v, d * (30 if w.length() > .1 else 26))
 	if w.length() > .1: face = lerp_angle(face, atan2(w.x, w.z), minf(1, d * 12))
 	if fl:
 		air = 0
-		if w.length() > .3 and carry == null:
+		if w.length() > .3 and carry == null and item == null:
 			hv = beam_assist(hv, d)
 			if free_run(w.normalized(), run, false): return hv
 	else:
@@ -791,9 +1135,12 @@ func jump() -> void:
 		S.HIDE:
 			leave_hide()
 			return
+		S.RIDE:
+			mount.jump()
+			return
 		S.MOVE, S.BLOCK, S.SLIDE: pass
 		_: return
-	if not is_on_floor() or carry: return
+	if not is_on_floor() or carry or item: return
 	var w := wish()
 	var dir := w.normalized() if w.length() > .2 else fdir()
 	crouch = false
@@ -821,6 +1168,13 @@ func jump() -> void:
 	Snd.at("step1", global_position, -10)
 
 func crouch_key() -> void:
+	if st == S.RIDE: # 안장을 차고 뛴다
+		var u := wish().normalized() if wish().length() > .3 else fdir()
+		var v := u * maxf(7.0, mount.sp * .85) + Vector3(0, 8.6, 0)
+		face = atan2(u.x, u.z)
+		dismount(v)
+		h.play("Leap_Start", .05, 1.3, true)
+		return
 	match st:
 		S.HANG:
 			wcd = .5
@@ -1045,7 +1399,7 @@ func tick_hide(w: Vector3) -> void:
 func leave_hide() -> void:
 	hidden = false
 	h.visible = true
-	smi.visible = true
+	smi.visible = look == "ren"
 	var w := wish()
 	var u := w.normalized() if w.length() > .3 else fwd()
 	for k in 8:
@@ -1062,7 +1416,8 @@ func leave_hide() -> void:
 # ───────────────────────── 움직임 표시 ─────────────────────────
 func anim_move(v: float) -> void:
 	var g: bool = G.game.chase or armed > 0
-	if carry: h.play("Walk_Carry_Loop", .2, clampf(v / 1.7, .05, 1.6))
+	if item: h.play("Lift_Loop" if v < .3 else "Lift_Loop", .15)
+	elif carry: h.play("Walk_Carry_Loop", .2, clampf(v / 1.7, .05, 1.6))
 	elif crouch: h.play("Crouch_Idle_Loop" if v < .3 else "Crouch_Fwd_Loop", .2, 1.0 if v < .3 else v / 1.9)
 	elif on_beam() and v < 6: h.play("Balance_Loop", .2, maxf(.05, v / 2.2))
 	elif v < .3: h.play("Sword_Idle" if h.drawn and g else "Idle_Loop", .22)
@@ -1147,10 +1502,24 @@ func attack() -> void:
 				add_ki(10)
 				return
 		return
+	if item:
+		throw_item()
+		return
+	if not h.drawn and st in [S.MOVE, S.ATTACK] and is_on_floor() and G.game.town.free and not G.guards.any(func(g): return not g.dead and g.alert() and g.global_position.distance_to(global_position) < 9 and not (G.game.town.heat <= 1)):
+		var g0 = find_target(3.4)
+		if not (crouch and g0 and g0.vulnerable()):
+			punch()
+			return
 	tgt = find_target()
+	if lock and is_instance_valid(lock) and not lock.dead and lock.global_position.distance_to(global_position) < 5.5 and st != S.LEAP: tgt = lock
+	var folk_t = npc_target(2.4) if tgt == null else null
 	draw_sword()
+	if counter > 0 and cfoe and is_instance_valid(cfoe) and not cfoe.dead and cfoe.global_position.distance_to(global_position) < 5:
+		counter_cut()
+		return
+	if folk_t: tgt = folk_t
 	var above: bool = tgt != null and global_position.y - tgt.global_position.y > 1.8 and not tgt.boss
-	if tgt and (above or (tgt.vulnerable() and flat(tgt.global_position - global_position).length() < 3.4)):
+	if tgt and not tgt in G.folk and (above or (tgt.vulnerable() and flat(tgt.global_position - global_position).length() < 3.4)):
 		assassinate(above)
 		return
 	if st in [S.LEAP, S.AIR, S.ZIP]:
@@ -1169,8 +1538,8 @@ func attack() -> void:
 			ki -= 20
 			finisher("pass", true)
 			return
-	if tgt and tgt.stun > 0 and tgt.finishable():
-		finisher(["stab", "pass", "heavy", "spin"][randi() % 4], false)
+	if tgt and not tgt in G.folk and tgt.stun > 0 and tgt.finishable():
+		finisher("down" if tgt.down else ["stab", "pass", "heavy", "spin"][randi() % 4], false)
 		return
 	if st == S.SLIDE or (speed > 6.2 and tgt == null) or (speed > 6.2 and flat(tgt.global_position - global_position).length() > 2.4):
 		if tgt == null: tgt = find_target(6.5)
@@ -1189,7 +1558,7 @@ func swing(k: String) -> void:
 	Snd.at(("heavy%d" if cur.dmg > 1 else "swing%d") % (randi() % 3), global_position + Vector3.UP, -1)
 func tick_attack(d: float, hv: Vector3) -> Vector3:
 	var out := Vector3.ZERO
-	if is_instance_valid(tgt) and tgt and not tgt.dead:
+	if is_instance_valid(tgt) and tgt and not tgt.get("dead"):
 		var v := flat(tgt.global_position - global_position)
 		face = lerp_angle(face, atan2(v.x, v.z), minf(1, d * 18))
 		if not hit_done and v.length() > 1.45: out = v.normalized() * minf(16.0, (v.length() - 1.35) / maxf(.03, cur.hit - el))
@@ -1199,7 +1568,7 @@ func tick_attack(d: float, hv: Vector3) -> Vector3:
 		hit_done = true
 		strike()
 	if hit_done and el > cur.hit + .13: h.trail_on = false
-	if not cur.k in ["heavy", "plunge", "spin"] and el > .30 and el < .42 and Input.is_action_pressed("attack") and ctrl:
+	if not cur.k in ["fist", "kick", "heavy", "plunge", "spin"] and el > .30 and el < .42 and Input.is_action_pressed("attack") and ctrl:
 		swing("heavy")
 		return out
 	if t <= 0:
@@ -1208,6 +1577,21 @@ func tick_attack(d: float, hv: Vector3) -> Vector3:
 		t = 0
 	return out if not hit_done else hv.move_toward(Vector3.ZERO, d * 40)
 func strike() -> void:
+	if cur.k == "fist":
+		if tgt: fist_hit()
+		return
+	if cur.k == "kick":
+		kick_hit()
+		return
+	# 마을 사람은 칼등으로 친다
+	for n in G.folk.duplicate():
+		if is_instance_valid(n) and not n.scripted and not n.is_down():
+			var fv := flat(n.global_position - global_position)
+			if fv.length() < cur.reach * .8 and absf(n.global_position.y - global_position.y) < 1.3 and (fv.normalized().dot(fdir()) > .6 or cur.get("aoe", false)):
+				n.punched(fv.normalized(), true)
+				G.game.town.crime("punch", n.global_position, 2)
+				G.game.hud.toast("칼등치기")
+	if tgt in G.folk: tgt = null
 	var L: Array = []
 	if cur.get("aoe", false):
 		for g in G.guards:
@@ -1230,6 +1614,7 @@ func strike() -> void:
 
 func assassinate(above: bool) -> void:
 	var g = tgt
+	G.game.town.crime("kill", g.global_position, 2)
 	var dv := flat(g.global_position - global_position)
 	dv = dv.normalized() if dv.length() > .05 else fdir()
 	var to: Vector3 = g.global_position - dv * .85
@@ -1268,6 +1653,39 @@ func cut(g, style: String, silent := false) -> void:
 	if not silent:
 		chain = 2.4
 		G.game.combo_kill()
+## 받아친 직후의 반격
+func counter_cut() -> void:
+	var g = cfoe
+	counter = 0
+	tgt = g
+	var u := flat(g.global_position - global_position).normalized()
+	face = atan2(u.x, u.z)
+	velocity = Vector3.ZERO
+	inv = 1.0
+	g.hold(.5)
+	go(S.KILL, .66)
+	h.play("Counter", .03, 1.7, true)
+	h.trail_col = Color(.7, .9, 1.0)
+	h.trail_on = true
+	create_tween().tween_property(self, "global_position", g.global_position - u * 1.2, .10)
+	cine = {"yaw": .8 * (1 if randf() < .5 else -1), "dist": 3.0, "fov": 52, "t": .45, "pitch": -.04}
+	G.game.slowmo(.4, .28)
+	Snd.at("heavy2", global_position + Vector3.UP, 2)
+	events = [[.15, func():
+		if not is_instance_valid(g): return
+		g.held = 0
+		G.game.hitstop(.10)
+		shake = .2
+		FX.slash(get_parent(), global_position + Vector3(0, 1.1, 0) - u * .4, g.global_position + Vector3(0, 1.2, 0) + u * .8)
+		if g.boss: g.boss_cut()
+		elif g.kind in ["sh", "spear", "bow"] or g.poise <= 2: cut(g, "spin")
+		else:
+			g.poise -= 2
+			g.stagger(1.2)
+			g.velocity = u * 6
+			FX.blood(get_parent(), g.center(), u)], [.34, func(): h.trail_on = false]]
+	G.game.hud.say("반격", .7)
+	add_ki(10)
 ## 처형 연출
 func finisher(kind: String, linked: bool) -> void:
 	var g = tgt
@@ -1279,10 +1697,19 @@ func finisher(kind: String, linked: bool) -> void:
 	inv = 1.7
 	draw_sword()
 	h.trail_col = Color(1.0, .80, .62)
-	g.hold(2.2)
+	if not g.down: g.hold(2.2)
 	g.face = atan2(-u.x, -u.z)
 	var side := 1.0 if randf() < .5 else -1.0
 	match kind:
+		"down":
+			go(S.KILL, .95)
+			h.play("Stab_Down", .05, 1.35, true)
+			g.held = 1.5
+			g.h.ap.speed_scale = 1
+			create_tween().tween_property(self, "global_position", g.global_position - u * .8, .12)
+			events = [[.27, func(): cut(g, "back"); G.game.hitstop(.1); shake = .2]]
+			cine = {"yaw": .8 * side, "dist": 2.8, "fov": 50, "t": .8, "pitch": .16}
+			G.game.slowmo(.4, .4)
 		"pass":
 			go(S.KILL, .62 if linked else 1.12)
 			h.play("Exec_Pass", .04, 1.25, true)
@@ -1327,6 +1754,7 @@ func finisher(kind: String, linked: bool) -> void:
 	Snd.at("swing2", global_position + Vector3.UP, 0)
 	if linked: G.game.hud.say("연참", .7)
 	add_ki(6 if linked else 16)
+	G.game.town.crime("kill", g.global_position, 2)
 
 ## 월광참: 달빛 아래 한 호흡에 모두를 벤다
 func moon_slash() -> void:
@@ -1436,6 +1864,8 @@ func roll() -> void:
 ## 돌아오는 값: parry / block / miss / hit
 func hurt(by, ranged := false, red := false) -> String:
 	if st in [S.DEAD, S.SPECIAL, S.HIDE, S.LOCK] or inv > 0: return "miss"
+	if item: put_item()
+	if st == S.RIDE and randf() < .45: return "miss"
 	if st in [S.PATH, S.GRAPPLE, S.LEAP, S.ZIP, S.WALLRUN]: return "miss"
 	if st == S.BLOCK and not red:
 		var perfect := ptime < .28 + .09 * G.up("par")
@@ -1449,7 +1879,11 @@ func hurt(by, ranged := false, red := false) -> String:
 			armed = 6
 			add_ki(14)
 			G.game.hitstop(.07)
-			if not ranged: G.game.slowmo(.35, .30)
+			if not ranged:
+				G.game.slowmo(.35, .30)
+				if by:
+					counter = .95
+					cfoe = by
 			return "parry"
 		poise -= 1.0
 		if poise < 0:
@@ -1472,11 +1906,29 @@ func hurt(by, ranged := false, red := false) -> String:
 		h.play("Death_Kneel", .1, 1.0, true)
 		G.game.lose("")
 		return "hit"
+	if st == S.RIDE: return "hit"
 	go(S.HIT, .42 if red else .34)
 	h.play("Hit_Knockback" if red else "Hit_Chest", .05, 1.0, true)
 	if by: velocity += flat(global_position - by.global_position).normalized() * (8 if red else 5)
 	return "hit"
 
+## 주먹에 맞음: 자세만 깎이고, 무너지면 다친다
+func punched(by) -> void:
+	if inv > 0 or st in [S.DEAD, S.SPECIAL, S.LOCK, S.RIDE, S.KILL]: return
+	if st == S.BLOCK:
+		by.acting = .9
+		by.h.play("Hit_Knockback", .05, 1, true)
+		Snd.at("punch0", global_position + Vector3.UP, 0)
+		return
+	poise -= 1.1
+	Snd.at("punch0", global_position + Vector3.UP, 3)
+	shake = .12
+	if poise < 0:
+		poise = 2
+		hurt(by, true, true)
+		return
+	go(S.HIT, .22)
+	h.play("Hit_Head", .04, 1.4, true)
 func aim() -> Vector3: return -cam.global_basis.z
 func throw_shu() -> void:
 	if shu <= 0 or not st in [S.MOVE, S.AIR, S.LEAP, S.HANG]: return
@@ -1589,6 +2041,7 @@ func cam_tick(d: float) -> void:
 	dip = lerpf(dip, 0, minf(1, rd * 9))
 	var hh := 1.12 if crouch or st == S.SLIDE else 1.5
 	if st == S.HANG: hh = 1.9
+	if st == S.RIDE: hh = 1.75
 	if st == S.HIDE: hh = 1.7
 	var cy := yaw
 	var cp := pitch
@@ -1599,6 +2052,14 @@ func cam_tick(d: float) -> void:
 	if st in [S.LEAP, S.GRAPPLE, S.ZIP, S.WALLRUN]:
 		dist = 4.6
 		fov = 80.0
+	if st == S.RIDE:
+		dist = 5.2 + speed * .08
+		fov = 66.0 + speed * 1.1
+	if lock and is_instance_valid(lock) and not cine:
+		var lv_: Vector3 = lock.global_position - global_position
+		yaw = lerp_angle(yaw, atan2(-lv_.x, -lv_.z), minf(1, rd * 7))
+		pitch = lerpf(pitch, clampf(atan2(lv_.y - .3, flat(lv_).length()) - .06, -.7, .5), minf(1, rd * 5))
+		dist = maxf(dist, 4.2)
 	if zoom > 0:
 		dist = 2.4
 		fov = 50.0
@@ -1631,6 +2092,7 @@ var cam_pitch := 0.0
 var cam_blend := 0.0
 
 func _process(d: float) -> void:
+	item_tick()
 	# 목도리 자락
 	var x := h.sk.global_transform * h.sk.get_bone_global_pose(h.sk.find_bone("spine_03"))
 	var fw := fdir()

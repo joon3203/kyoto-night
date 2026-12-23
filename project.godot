@@ -44,3 +44,14 @@ mesh_lod/lod_change/threshold_pixels=2.0
 
 worker_pool/max_threads=14
 worker_pool/low_priority_thread_ratio=0.75
+
+[shader_globals]
+
+wet={
+"type": "float",
+"value": 0.0
+}
+rain={
+"type": "float",
+"value": 0.0
+}

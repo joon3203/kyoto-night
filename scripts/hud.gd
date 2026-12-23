@@ -23,6 +23,22 @@ var mem := []
 var memt := 0.0
 var reds: Array = []
 var kit := 0.0
+var toasts: Array = []
+var heat_fx := 0.0
+var tags: Array = []
+func toast(s: String) -> void:
+	toasts.append({"s": s, "t": 2.6})
+	if toasts.size() > 4: toasts.pop_front()
+func mark(n, s: String, d: float) -> void: tags.append({"n": n, "s": s, "t": d})
+func lantern(o: Vector2, k: float, r := 11.0) -> void:
+	var pts := PackedVector2Array()
+	for i in 21:
+		var a := i / 20.0 * TAU
+		pts.append(o + Vector2(cos(a) * r * (.78 + .1 * absf(sin(a))), sin(a) * r * 1.18))
+	c.draw_colored_polygon(pts, Color(.14, .13, .20, .85).lerp(Color(1, .26, .12), k))
+	if k > .1: c.draw_circle(o, r * .45, Color(1, .82, .5, k))
+	for y in [-1.22, 1.08]: c.draw_rect(Rect2(o + Vector2(-r * .42, y * r), Vector2(r * .84, 3)), Color(.05, .04, .06, .95))
+	for y in [-.55, 0.0, .55]: c.draw_line(o + Vector2(-r * .72, y * r), o + Vector2(r * .72, y * r), Color(.1, .02, .02, .45), 1)
 const INK := Color(.96,.93,.86)
 const RED := Color(.86,.20,.14)
 const FIRE := Color(1,.62,.26)
@@ -72,6 +88,11 @@ func _process(d: float) -> void:
 	for b in reds: b.t -= d
 	reds = reds.filter(func(b): return b.t > 0 and is_instance_valid(b.g))
 	kit += d
+	heat_fx = maxf(0, heat_fx - d * .8)
+	for b in toasts: b.t -= d
+	toasts = toasts.filter(func(b): return b.t > 0)
+	for b in tags: b.t -= d
+	tags = tags.filter(func(b): return b.t > 0 and is_instance_valid(b.n) and b.n != null and not b.n.get("dead"))
 	c.queue_redraw()
 func txt(p: Vector2, s: String, sz: int, col := INK, al := HORIZONTAL_ALIGNMENT_LEFT, w := -1.0, f: Font = null) -> void:
 	var q: Font = f if f else F
@@ -156,7 +177,7 @@ func _play(S: Vector2, g) -> void:
 		return
 	if not g.state in ["play", "pause", "lost"]: return
 	var ctr := S / 2
-	if p.gaim and p.ctrl and p.st in [0, 1, 6, 7]:
+	if p.gaim and p.ctrl and p.st in [0, 1, 10, 11, 12] and p.item == null:
 		var q := at(cam, p.gaim.p)
 		var r := 13.0 + sin(kit * 7) * 1.5
 		c.draw_arc(q, r, 0, TAU, 30, Color(0,0,0,.5), 5, true)
@@ -180,8 +201,34 @@ func _play(S: Vector2, g) -> void:
 		txt(Vector2(42,60), g.M.t if g.end_kind == "" else "새벽", 34)
 		txt(Vector2(44,90), g.M.steps[g.step][1] if g.end_kind == "" else "등롱 가게의 등불을 켜라", 19, Color(INK,.82), 0, -1, FB)
 	else:
-		txt(Vector2(42,60), "교토 산책", 34)
+		txt(Vector2(42,60), "밤거리", 34)
 		txt(Vector2(44,90), "기억의 등불 %d/10   고양이 %d/%d" % [G.sv.mem.size(), G.sv.cats.size(), g.cats.size()], 19, Color(INK,.82), 0, -1, FB)
+	var tw = g.town
+	if tw.free:
+		var hv: float = tw.heat
+		for i in 5:
+			var on := clampf(hv - i, 0, 1)
+			if on > 0: on = 1.0
+			if on > 0 and tw.cold > 2: on *= .55 + .45 * sin(kit * 8)
+			lantern(Vector2(S.x - 52 - (4 - i) * 31, 56), on, 11.0 + (5 * heat_fx if i == int(ceil(hv)) - 1 else 0.0))
+		if hv > 0:
+			var tx_: String = "쫓는 눈이 있다" if tw.cold < 1 else "숨어 있어라" if p.look == tw.wanted_look else "다른 차림이다"
+			txt(Vector2(S.x - 42, 98), tx_, 17, RED.lightened(.35) if tw.cold < 1 else INK, 2, 300, FB)
+			if tw.cold >= 1: c.draw_rect(Rect2(S.x - 184, 106, 142 * (1 - tw.cold / tw.need), 3), FIRE)
+	if p.look != "ren": txt(Vector2(112, S.y - 108), "변장: " + ("신센구미 대원" if p.look == "sh" else "마을 사람"), 15, Color(.85,.82,.65), 0, -1, FB)
+	for i in toasts.size(): txt(Vector2(S.x - 42, S.y - 176 - (toasts.size() - 1 - i) * 26), toasts[i].s, 18, Color(1, .88, .62, clampf(toasts[i].t * 1.6, 0, 1)), 2, 460, FB)
+	for b in tags:
+		var tp: Vector3 = b.n.global_position + Vector3(0, 2.5, 0)
+		if cam.is_position_behind(tp): continue
+		var tu := cam.unproject_position(tp)
+		var ta := clampf(b.t, 0, 1)
+		txt(tu, b.s, 16, Color(FIRE, ta), 1, 260, FB)
+		c.draw_colored_polygon(PackedVector2Array([tu + Vector2(-5, 7), tu + Vector2(5, 7), tu + Vector2(0, 14)]), Color(FIRE, ta))
+	if p.lock and is_instance_valid(p.lock):
+		var lu := at(cam, p.lock.center())
+		for i in 4:
+			var a := kit * .8 + i * PI / 2
+			c.draw_arc(lu, 26, a, a + .8, 8, Color(1, .9, .75, .85), 2.2, true)
 	if g.tl > 0: txt(Vector2(44,130), "%d:%02d" % [int(g.tl) / 60, int(g.tl) % 60], 34, RED if g.tl < 30 else FIRE)
 	var gl: Vector3 = g.goal()
 	if gl != Vector3.INF and g.wave < 0 and not (g.boss and is_instance_valid(g.boss) and g.boss.alert()):
@@ -259,9 +306,13 @@ func _play(S: Vector2, g) -> void:
 			var u := at(cam, (sg if sg else fg).global_position + Vector3(0, 1.3, 0))
 			c.draw_arc(u, 17 + (3 * sin(kit * 12) if fg else 0.0), 0, TAU, 28, RED, 3, true)
 			key(u + Vector2(0, 50), "왼쪽 클릭", "암살" if sg else ("연참" if p.chain > 0 else "처형"))
+		elif p.st == p.S.RIDE: key(Vector2(S.x/2, S.y * .80), "E", "내린다")
 		elif g.near and g.state == "play": key(Vector2(S.x/2, S.y * .70), "E", g.near.txt)
 		elif p.st == p.S.HIDE: key(Vector2(S.x/2, S.y * .70), "왼쪽 클릭", "지나가는 자를 끌어들인다")
 		elif not g.chase and g.iai_group().size(): key(Vector2(S.x/2, S.y * .70), "X", "일섬 승부")
+	if p.ctrl and p.st == p.S.MOVE and not p.item:
+		var sb = p.strip_target()
+		if sb: key(Vector2(S.x/2, S.y * .70 + 40), "T", "제복을 입는다" if sb.get("model") == null or sb.model == "sh" else "옷을 뺏어 입는다")
 	if g.link >= 2: txt(Vector2(S.x - 60, S.y * .42), "%d연참" % g.link, 40 + mini(16, g.link * 4), Color(FIRE, clampf(g.linkt, 0, 1)), 2, 400)
 	if mt > 0: txt(Vector2(S.x/2, S.y*.27), msg, 44, Color(INK, clampf(mt*2.5,0,1)), 1, 900)
 	if tt > 0: txt(Vector2(S.x/2, S.y-150), tip, 21, Color(INK, clampf(tt*2,0,1)), 1, 1100, FB)
@@ -321,4 +372,4 @@ func show_panel(title: String, body: String, btns: Array, ups := [], big := fals
 	for q in btns: var b = btn(q[0], q[1], first); r.add_child(b); if first: b.grab_focus.call_deferred(); first = false
 	if big:
 		var gl = GridContainer.new(); gl.columns = 4; gl.add_theme_constant_override("h_separation", 22); gl.add_theme_constant_override("v_separation", 5); v.add_child(gl)
-		for q in ["WASD","이동","Shift","질주. 난간, 벽, 지붕 틈을 알아서 넘는다","Space","점프, 매달리기, 벽 차기, 다이브","C","웅크리기, 달리다 누르면 미끄러지기","G","갈고리","왼쪽 클릭","베기 · 누르면 강공 · 뒤에서 암살 · 무너지면 처형","오른쪽 클릭","받아치기, 누르고 있으면 막기","Ctrl","구르기 (붉은 빛은 이걸로 피한다)","V","월광참 (기가 가득할 때)","X","일섬 승부 걸기","E","상호작용","F  Q  R","수리검, 돌, 연막","M","지도","Esc","멈춤"]: var l = lab(q, 15, FB); l.modulate.a = .72 if gl.get_child_count() % 2 else 1.0; gl.add_child(l)
+		for q in ["WASD  Shift","이동, 질주 (난간·벽·지붕 틈을 알아서 넘는다)","왼쪽 클릭","주먹 또는 칼 · 누르면 강공 · 무너지면 처형","Space  C","점프·매달리기·다이브, 웅크리기·미끄러지기","오른쪽 클릭","받아치기 (직후 왼쪽 클릭이면 반격)","E  T","상호작용, 쓰러진 사람 옷 뺏기","Z  Ctrl","발차기, 구르기","G  B","갈고리, 말 부르기","H  Tab","칼 뽑기·넣기, 상대 고정","V  X","월광참, 일섬 승부","F  Q  R","수리검, 돌, 연막","M","지도","Esc","멈춤"]: var l = lab(q, 15, FB); l.modulate.a = .72 if gl.get_child_count() % 2 else 1.0; gl.add_child(l)

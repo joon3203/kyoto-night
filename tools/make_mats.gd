@@ -42,8 +42,13 @@ func _init() -> void:
 	sh("paper_lit", "paper", {tex = tex("paper_a.jpg")}); sh("lantern", "paper", {tex = tex("paper_a.jpg"), energy = 3.4, glow = Color(1.0,.42,.12)})
 	std("lantern_off", "paper", {c = Color(.42,.36,.30)})
 	sh("sakura", "leaf", {tex = tex("sakura.png"), glow = .035, sway = .10}); sh("pine", "leaf", {tex = tex("pine.png"), tint = Color(1.3,1.3,1.2), sway = .03}); sh("willow", "leaf", {tex = tex("willow.png"), sway = .34})
+	std("charred", "wood", {c = Color(.055,.045,.04), r = .95})
+	# 말
+	std("horse_main", "cloth", {c = Color(.235,.105,.050), uv = 2.0, ns = .25, r = .85, sp = .3, rim = .35}); std("horse_dark", "cloth", {c = Color(.10,.045,.025), uv = 2.0, ns = .25, r = .85, sp = .3, rim = .35}); std("horse_light", "cloth", {c = Color(.30,.15,.075), uv = 2.0, ns = .25, r = .85, sp = .3, rim = .35})
+	std("horse_hair", "wood", {c = Color(.10,.085,.08), r = .5, aniso = .8, rim = .5}); std("horse_hoof", "", {c = Color(.09,.075,.06), r = .45}); std("horse_muz", "", {c = Color(.06,.042,.035), r = .6}); std("horse_eye", "", {c = Color(.012,.008,.006), r = .06, sp = .9})
+	std("horse_cloth", "cloth", {c = Color(.42,.05,.04), uv = 2.0, two = true}); std("horse_saddle", "", {c = Color(.045,.028,.022), r = .28, sp = .7, two = true}); std("horse_cord", "cloth", {c = Color(.55,.40,.16), uv = 6.0}); std("horse_iron", "", {c = Color(.25,.25,.27), r = .35, m = .9})
 	# 인물
-	std("skin", "", {vc = true, r = .52, sss = .35, sp = .4}); std("eye", "", {vc = true, r = .08, sp = .7}); std("hair", "wood", {c = Color(.13,.12,.14), r = .55, aniso = .6})
+	std("skin", "", {vc = true, c = Color(1.24,1.02,.86), r = .46, sss = .45, sp = .5, rim = .45}); std("eye", "", {vc = true, r = .08, sp = .7}); std("hair", "wood", {c = Color(.13,.12,.14), r = .42, aniso = .8, rim = .5})
 	std("kimono", "cloth", {c = Color(.075,.095,.19), two = true, rim = .35}); std("hakama", "cloth", {c = Color(.050,.060,.115), two = true, rim = .3}); std("wrap", "cloth", {c = Color(.10,.10,.13), two = true}); std("scarf", "cloth", {c = Color(.58,.045,.03), two = true, rim = .3}); std("obi", "cloth", {c = Color(.33,.05,.045), two = true})
 	std("tabi", "cloth", {c = Color(.07,.07,.09)}); std("cord", "cloth", {c = Color(.12,.10,.18), uv = 3.0}); std("saya", "", {c = Color(.02,.012,.016), r = .16, sp = .7}); std("steel", "", {c = Color(.80,.84,.90), r = .15, m = 1.0})
 	for w in ["sh", "cap"]:

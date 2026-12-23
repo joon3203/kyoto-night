@@ -27,5 +27,5 @@ static func dawn(d: Dictionary, k: float) -> void:
 	(e.sky.sky_material as ShaderMaterial).set_shader_parameter("dawn", k)
 	m.light_color = Color(.62, .74, 1.0).lerp(Color(1.0, .70, .48), k); m.light_energy = lerpf(.95, 1.5, k)
 	m.look_at_from_position(MOON.lerp(Vector3(.75, .20, -.25), k) * 50, Vector3.ZERO)
-	e.ambient_light_color = Color(.30, .40, .72).lerp(Color(.62, .56, .66), k); e.ambient_light_energy = lerpf(.50, 1.0, k)
+	e.ambient_light_color = Color(.30, .40, .72).lerp(Color(.62, .56, .66), k); e.ambient_light_energy = lerpf(.64, 1.0, k)
 	e.fog_light_color = Color(.085, .115, .205).lerp(Color(.62, .44, .42), k)

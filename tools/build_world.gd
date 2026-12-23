@@ -51,7 +51,7 @@ func machiya(t: String, p: Vector3, yaw: float, lit := 0.45) -> void:
 	used.append(Rect2(Vector2((xf * Vector3(0,0,-5.5)).x - 7, (xf * Vector3(0,0,-5.5)).z - 7), Vector2(14, 14)))
 	if rng.randf() < .16:
 		var s := -1.0 if rng.randf() < .5 else 1.0; var pn: String = ["oke", "barrel", "crate", "bench", "sign"][rng.randi() % 5]; var q := xf * Vector3(s * (w / 2 - .7), 0, .62 if pn != "sign" else .5)
-		inst(pn, Vector3(q.x, City.height(q.x, q.z), q.z), yaw, propn); bbox(Vector3(0, .5, 0), Vector3(.8, 1.0, .6), Transform3D(Basis(Vector3.UP, yaw), Vector3(q.x, City.height(q.x, q.z), q.z)))
+		inst(pn, Vector3(q.x, City.height(q.x, q.z), q.z), yaw, propn); if pn == "bench": bbox(Vector3(0, .5, 0), Vector3(.8, 1.0, .6), Transform3D(Basis(Vector3.UP, yaw), Vector3(q.x, City.height(q.x, q.z), q.z)))
 ## a→b 로 집을 채운다. yaw는 정면(+z)이 향하는 방향
 func occupy(x: float, z: float, rad: float) -> void: occ.append(Vector3(x, z, rad))
 func free_at(x: float, z: float, rad: float) -> bool:
@@ -203,7 +203,7 @@ const ZONE := {
 	"alley": ["sake","sign","basket","bench","pot","barrel","nobori_b"],
 	"quiet": ["jizo","bush","wood_pile","hokora","pot","bush","basket","barrel"]}
 func put(n: String, x: float, z: float, yaw: float, y := INF) -> void:
-	prop(n, x, z, yaw, COL.get(n, Vector3.ZERO), WIDE.get(n, 1.2) * .5, y); var xf := Transform3D(Basis(Vector3.UP, yaw), Vector3(x, City.height(x, z) if y == INF else y, z))
+	prop(n, x, z, yaw, Vector3.ZERO if n in ["barrel","crate","oke","pot","sign"] else COL.get(n, Vector3.ZERO), WIDE.get(n, 1.2) * .5, y); var xf := Transform3D(Basis(Vector3.UP, yaw), Vector3(x, City.height(x, z) if y == INF else y, z))
 	match n:
 		"yatai":
 			mark("npc", xf * Vector3(.1, 0, -.95), yaw, {"role": "soba", "pose": "Idle_Talking_Loop"}); if rng.randf() < .8: mark("npc", xf * Vector3(-.4, 0, 1.15), yaw + PI, {"role": "guest", "pose": "Idle_Loop"})
@@ -312,6 +312,7 @@ func dressing() -> void:
 	for q in [[60,-2.6],[33,3.0],[90,2.4],[70.5,18],[73.4,46],[4,-3.2],[-96.6,30],[-120,-88.2],[146,73.6],[24,50]]:
 		if free_at(q[0], q[1], .8): var a := rng.randf() * TAU; var o := Vector3(cos(a), 0, sin(a)) * .55; var c := Vector3(q[0], City.height(q[0], q[1]), q[1]); mark("npc", c + o, atan2(-o.x, -o.z), {"role": "talk", "pose": "Idle_Talking_Loop"}); mark("npc", c - o, atan2(o.x, o.z), {"role": "talk", "pose": "Idle_Loop"}); occupy(q[0], q[1], 1)
 	for q in [[72,24],[72,52],[40,0],[100,0],[10,0],[22,40],[72,-30],[150,75],[-98,40],[-130,-90],[60,75],[158,0]]: mark("npc", Vector3(q[0], City.height(q[0], q[1]), q[1]), 0, {"role": "walk", "pose": "Walk_Formal_Loop"})
+	for q in [[69.4,9.0],[21.0,34],[-96,24],[124,22],[-150,4.4],[40,80],[101,-46.8],[20.8,-52]]: occupy(q[0], q[1], 1.6)
 	for q in [[69.0,31],[79,-3],[23.8,22],[160,-3.2],[-96.5,60],[132,72.2],[45,40],[-134,109],[3,-60],[-104,-12]]: mark("cat", Vector3(q[0], City.height(q[0], q[1]), q[1]), rng.randf() * TAU)
 	print("beams ", nb, " marks ", marks.get_child_count(), " props ", propn.get_child_count())
 func _init() -> void:

@@ -74,6 +74,112 @@ var h: Human
 var ag: NavigationAgent3D
 var lamp: Node3D
 var want_lamp := false
+var burning := false
+var temp := false
+var fierce := false
+var fier_t := 0.0
+var horse = null
+var flung := 0.0
+var down := false
+var top := 0.0
+var fell := false
+var rcd := 1.5
+var stripped := false
+func fierce_to(t: float) -> void:
+	fierce = true
+	fier_t = t
+## 힘껏 날려 보낸다. 벽에 부딪히면 무너지고, 높은 곳에서 떨어지면 죽는다
+func launch(v: Vector3, mine := false) -> void:
+	if dead or calm: return
+	unhorse()
+	if boss:
+		poise -= 2
+		if poise <= 0:
+			poise = 0
+			stagger(1.5)
+		else: stagger(.5)
+		velocity = Vector3(v.x, 0, v.z) * .6
+		return
+	var k := .6 if kind == "brute" else 1.0
+	stop_attack()
+	drop_lamp()
+	flung = 1.5
+	fell = false
+	top = global_position.y
+	stun = 2.7
+	down = true
+	face = atan2(-v.x, -v.z)
+	global_position.y += .06
+	velocity = v * k
+	h.play("Death_Back", .05, 1.5, true)
+	poise = 0
+	if mine: G.game.town.crime("guard", global_position, 1)
+	if ai != A.ALERT: raise(false)
+func ride(b) -> void:
+	horse = b
+	b.rider = self
+	b.tied = false
+	collision_mask = 0
+	h.play("Ride_Loop")
+	h.sword(true)
+func unhorse() -> void:
+	if horse == null: return
+	var b = horse
+	horse = null
+	collision_mask = 1 | 4
+	if is_instance_valid(b):
+		b.rider = null
+		b.bolt(global_position)
+		global_position += Vector3(cos(b.face), 0, -sin(b.face)) * .9
+	h.rotation = Vector3(0, face, 0)
+func burn_tick(_d: float) -> void:
+	if dead: return
+	unhorse()
+	if stun < .3:
+		stun = .8
+		h.play("Hit_Knockback", .1, 1.4, true)
+		stop_attack()
+	if randf() < .009:
+		burning = false
+		die(false, "spin")
+func ride_ai(d: float) -> void:
+	var p = G.player
+	if not is_instance_valid(horse):
+		horse = null
+		return
+	look_tick(d)
+	rcd -= d
+	var to: Vector3 = p.global_position - global_position
+	to.y = 0
+	var L := to.length()
+	if seen or L < 30: tx = p.global_position
+	else: lost += d
+	if seen: lost = 0
+	if lost > 10 and ai == A.ALERT:
+		ai = A.SUS
+		stt = 20
+	var dir: Vector3 = to.normalized() if L < 9 and seen else (horse.nav(tx) as Vector3)
+	if rcd > 1.1 and L < 13: dir = horse.fdir() # 스쳐 지나가 다시 돌아온다
+	var want := 10.5 if ai == A.ALERT else 5.0
+	if p.st == p.S.RIDE and L < 12: want = clampf(p.mount.sp + (L - 2.0) * 1.3, 4, 13.5)
+	horse.drive(dir, want, d)
+	global_position = horse.seat()
+	face = horse.face
+	h.rotation = Vector3(horse.v.rotation.x, face, horse.v.rotation.z)
+	if acting <= 0: h.play("Ride_Fast_Loop" if horse.sp > 7 else "Ride_Loop", .2, 1.0 if horse.sp <= 7 else horse.sp / 9.0)
+	if ai == A.ALERT and rcd <= 0 and L < 5.2 and absf(p.global_position.y - horse.global_position.y) < 2.0:
+		rcd = 2.6
+		acting = .9
+		var side_ := signf(horse.fdir().cross(to).y)
+		G.game.glint(self, false)
+		h.play("Ride_Slash_L" if side_ > 0 else "Ride_Slash_R", .06, .85, true)
+		h.trail_on = true
+		get_tree().create_timer(.34, false).timeout.connect(func():
+			h.trail_on = false
+			if dead or horse == null or p.global_position.distance_to(global_position) > 3.1: return
+			if p.hurt(self, false, false) == "parry":
+				G.game.hud.say("낙마", .8)
+				launch((global_position - p.global_position).normalized() * 5 + Vector3(0, 2, 0)))
 
 func _ready() -> void:
 	var c: Dictionary = CF[kind]
@@ -120,8 +226,8 @@ func _ready() -> void:
 	bark_t = randf_range(4, 30)
 
 func alert() -> bool: return ai == A.ALERT
-func vulnerable() -> bool: return not dead and not gone and not boss and not calm and ai in [A.PATROL, A.SUS, A.FLEE] and met < .97
-func finishable() -> bool: return not dead and not gone and not boss
+func vulnerable() -> bool: return horse == null and not dead and not gone and not boss and not calm and ai in [A.PATROL, A.SUS, A.FLEE] and met < .97
+func finishable() -> bool: return not dead and not gone and not boss and horse == null
 func striking() -> bool: return wind >= 0 and wind > windt * .45
 func attacking() -> bool: return wind >= 0 or rec > 0 or seq.size() > 0
 func center() -> Vector3: return global_position + Vector3(0, 1.2, 0)
@@ -141,6 +247,10 @@ func hold(s: float) -> void:
 	else: h.ap.speed_scale = .05
 func stagger(s: float) -> void:
 	if dead: return
+	if horse != null:
+		launch(Vector3(randf_range(-2, 2), 2.5, randf_range(-2, 2)))
+		return
+	down = false
 	if kind == "brute" and s < 1.7 and poise > 1:
 		poise -= 1
 		return
@@ -154,6 +264,7 @@ func struck() -> void:
 		suspect(G.player.global_position, 7)
 		met = maxf(met, .6)
 func yanked(to: Vector3) -> void:
+	unhorse()
 	stop_attack()
 	drop_lamp()
 	stun = 2.1
@@ -211,16 +322,20 @@ func drop_lamp() -> void:
 	t.tween_callback(func(): l.set_on(false))
 func die(silent := false, style := "") -> void:
 	if dead: return
+	unhorse()
 	dead = true
 	held = 0
 	stun = 0
 	stop_attack()
+	velocity.x *= .5
+	velocity.z *= .5
 	collision_layer = 0
 	collision_mask = 1
 	drop_lamp()
 	var a: String = {"back": "Death_Back", "kneel": "Death_Kneel", "spin": "Death_Spin"}.get(style, "Death01")
-	h.play(a, .08, 1.15, true)
+	if not down: h.play(a, .08, 1.15, true)
 	G.game.kills += 1
+	get_tree().create_timer(.8, false).timeout.connect(func(): if is_instance_valid(self) and not gone: FX.decal(get_parent(), global_position, "blood", randf_range(1.1, 1.7)))
 	Snd.at("body", global_position, 0)
 	if not silent:
 		G.noise(global_position, 11)
@@ -267,7 +382,11 @@ func take_hit(by, c: Dictionary) -> bool:
 	if dead or ai == A.DOWN or calm: return false
 	var dmg: float = c.dmg + (.5 * G.up("edge"))
 	if ai != A.ALERT: raise(true)
+	if G.game.town.free: G.game.town.crime("guard", global_position, 1)
 	var u := flat(global_position - by.global_position).normalized()
+	if horse != null:
+		launch(u * 4 + Vector3(0, 3, 0))
+		return true
 	if boss and stun > 0:
 		boss_cut()
 		return true
@@ -340,6 +459,9 @@ func look_tick(d: float) -> void:
 	var L := v.length()
 	seen = false
 	if p.st == p.S.DEAD or p.hidden: return
+	if not G.game.town.hostile(self):
+		met = maxf(0, met - d * .5)
+		return
 	var dy := v.y
 	v.y = 0
 	var dt := v.normalized().dot(Vector3(sin(face), 0, cos(face)))
@@ -388,12 +510,49 @@ func _physics_process(d: float) -> void:
 	held -= d
 	stun -= d
 	acting -= d
+	if fierce:
+		fier_t -= d
+		if fier_t < 0: fierce = false
+	if horse != null:
+		ride_ai(d)
+		return
+	# 추락
+	if is_on_floor():
+		if top - global_position.y > 4.2 and held <= 0 and not calm:
+			top = global_position.y
+			FX.dust(get_parent(), global_position, 14)
+			if global_position.y < City.BED + .7: FX.splash(get_parent(), global_position)
+			G.game.hud.say("추락", .7)
+			down = true
+			die(false)
+			return
+		top = global_position.y
+	else: top = maxf(top, global_position.y)
 	if held > 0:
 		move(Vector3.ZERO, d)
 		return
 	if stun > 0:
+		if flung > 0:
+			flung -= d
+			var was := flat(velocity)
+			velocity.y -= 17 * d
+			move_and_slide()
+			h.rotation.y = face
+			if is_on_wall() and was.length() > 3.2 and not fell:
+				fell = true
+				Snd.at("crash" if randf() < .4 else "body", eye(), 3)
+				FX.dust(get_parent(), global_position + Vector3(0, 1, 0), 10)
+				G.game.hitstop(.05)
+				stun = maxf(stun, 3.0)
+				if was.length() > 8.5 and kind != "brute": die(false)
+			if is_on_floor() and velocity.y <= 0:
+				velocity.x = move_toward(velocity.x, 0, d * 26)
+				velocity.z = move_toward(velocity.z, 0, d * 26)
+			return
+		if down and stun < 1.0 and h.cur != "LayToIdle": h.play("LayToIdle", .2, 1.5, true)
 		move(velocity.move_toward(Vector3.ZERO, d * 12), d)
 		if stun < .1 and poise <= 0: poise = pmax * .6
+		if stun < .1: down = false
 		return
 	if calm or ai == A.DOWN:
 		move(Vector3.ZERO, d)
@@ -486,6 +645,7 @@ func fight(d: float, p) -> Vector3:
 	else:
 		lost += d
 		if lost < 1.0 and not p.hidden: tx = p.global_position
+	if not boss and not G.game.town.hostile(self): lost += d * 6
 	if lost > 7.0 and not boss:
 		ai = A.SUS
 		stt = 9

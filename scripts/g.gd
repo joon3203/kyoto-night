@@ -13,6 +13,7 @@ var ropes: Array = []
 var hays: Array = []
 var hides: Array = []
 var kegs: Array = []
+var folk: Array = []
 var touch := false
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -20,14 +21,14 @@ func _ready() -> void:
 		var d = JSON.parse_string(FileAccess.get_file_as_string(SAVE))
 		if d is Dictionary: sv.merge(d, true)
 	sv.m = int(sv.m); sv.q = int(sv.q)
-	var A := {"fwd":[KEY_W,KEY_UP],"back":[KEY_S,KEY_DOWN],"left":[KEY_A,KEY_LEFT],"right":[KEY_D,KEY_RIGHT],"run":[KEY_SHIFT],"crouch":[KEY_C],"jump":[KEY_SPACE],"roll":[KEY_CTRL,KEY_ALT],"shuriken":[KEY_F],"stone":[KEY_Q],"smoke":[KEY_R],"map":[KEY_M],"pause":[KEY_ESCAPE],"grapple":[KEY_G],"moon":[KEY_V],"use":[KEY_E],"iai":[KEY_X],"attack":[],"parry":[]}
+	var A := {"fwd":[KEY_W,KEY_UP],"back":[KEY_S,KEY_DOWN],"left":[KEY_A,KEY_LEFT],"right":[KEY_D,KEY_RIGHT],"run":[KEY_SHIFT],"crouch":[KEY_C],"jump":[KEY_SPACE],"roll":[KEY_CTRL,KEY_ALT],"shuriken":[KEY_F],"stone":[KEY_Q],"smoke":[KEY_R],"map":[KEY_M],"pause":[KEY_ESCAPE],"grapple":[KEY_G],"moon":[KEY_V],"use":[KEY_E],"iai":[KEY_X],"kick":[KEY_Z],"strip":[KEY_T],"sheath":[KEY_H],"lock":[KEY_TAB],"call":[KEY_B],"attack":[],"parry":[]}
 	for a in A:
 		InputMap.add_action(a, .3)
 		for k in A[a]:
 			var e := InputEventKey.new(); e.physical_keycode = k; InputMap.action_add_event(a, e)
-	for q in [["attack",MOUSE_BUTTON_LEFT],["parry",MOUSE_BUTTON_RIGHT],["grapple",MOUSE_BUTTON_MIDDLE]]:
+	for q in [["attack",MOUSE_BUTTON_LEFT],["parry",MOUSE_BUTTON_RIGHT],["grapple",MOUSE_BUTTON_MIDDLE],["kick",MOUSE_BUTTON_XBUTTON1]]:
 		var e := InputEventMouseButton.new(); e.button_index = q[1]; InputMap.action_add_event(q[0], e)
-	for q in [["attack",JOY_BUTTON_X],["parry",JOY_BUTTON_LEFT_SHOULDER],["jump",JOY_BUTTON_A],["roll",JOY_BUTTON_B],["crouch",JOY_BUTTON_RIGHT_STICK],["run",JOY_BUTTON_LEFT_STICK],["shuriken",JOY_BUTTON_RIGHT_SHOULDER],["stone",JOY_BUTTON_PADDLE1],["smoke",JOY_BUTTON_DPAD_DOWN],["pause",JOY_BUTTON_START],["map",JOY_BUTTON_BACK],["grapple",JOY_BUTTON_DPAD_UP],["moon",JOY_BUTTON_DPAD_RIGHT],["use",JOY_BUTTON_Y],["iai",JOY_BUTTON_DPAD_LEFT]]:
+	for q in [["attack",JOY_BUTTON_X],["parry",JOY_BUTTON_LEFT_SHOULDER],["jump",JOY_BUTTON_A],["roll",JOY_BUTTON_B],["crouch",JOY_BUTTON_RIGHT_STICK],["run",JOY_BUTTON_LEFT_STICK],["shuriken",JOY_BUTTON_RIGHT_SHOULDER],["stone",JOY_BUTTON_PADDLE1],["smoke",JOY_BUTTON_DPAD_DOWN],["pause",JOY_BUTTON_START],["map",JOY_BUTTON_BACK],["grapple",JOY_BUTTON_DPAD_UP],["moon",JOY_BUTTON_DPAD_RIGHT],["use",JOY_BUTTON_Y],["iai",JOY_BUTTON_DPAD_LEFT],["kick",JOY_BUTTON_PADDLE2],["lock",JOY_BUTTON_PADDLE3],["strip",JOY_BUTTON_PADDLE4]]:
 		var e := InputEventJoypadButton.new(); e.button_index = q[1]; InputMap.action_add_event(q[0], e)
 	for q in [["fwd",JOY_AXIS_LEFT_Y,-1],["back",JOY_AXIS_LEFT_Y,1],["left",JOY_AXIS_LEFT_X,-1],["right",JOY_AXIS_LEFT_X,1]]:
 		var e := InputEventJoypadMotion.new(); e.axis = q[1]; e.axis_value = q[2]; InputMap.action_add_event(q[0], e)

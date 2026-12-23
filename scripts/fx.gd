@@ -149,3 +149,113 @@ static func star(par: Node, p: Vector3, col: Color, size: float, life := .3) -> 
 	var t := m.create_tween()
 	t.tween_method(func(v): s.set_shader_parameter("k", v), 1.0, 0.0, life)
 	t.tween_callback(m.queue_free)
+static func _p(par: Node, n: int, life: float, dirv: Vector3, spread: float, v0: float, v1: float, grav: Vector3, size: float, s0: float, s1: float, ramp: Array, tex := true, add := false, R := .3) -> GPUParticles3D:
+	var q := GPUParticles3D.new()
+	var m := ParticleProcessMaterial.new()
+	m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	m.emission_sphere_radius = R
+	m.direction = dirv
+	m.spread = spread
+	m.initial_velocity_min = v0
+	m.initial_velocity_max = v1
+	m.gravity = grav
+	m.scale_min = s0
+	m.scale_max = s1
+	m.angle_max = 360
+	var g := GradientTexture1D.new()
+	var gr := Gradient.new()
+	var of := PackedFloat32Array()
+	var co := PackedColorArray()
+	for i in ramp.size():
+		of.append(ramp[i][0])
+		co.append(ramp[i][1])
+	gr.offsets = of
+	gr.colors = co
+	g.gradient = gr
+	m.color_ramp = g
+	q.process_material = m
+	var d := QuadMesh.new()
+	d.size = Vector2(size, size)
+	var s := StandardMaterial3D.new()
+	s.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	s.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	s.vertex_color_use_as_albedo = true
+	if tex: s.albedo_texture = soft()
+	if add:
+		s.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		s.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	else:
+		s.proximity_fade_enabled = true
+		s.proximity_fade_distance = .6
+	d.material = s
+	q.draw_pass_1 = d
+	q.amount = n
+	q.lifetime = life
+	par.add_child(q)
+	return q
+## 불에서 오르는 연기와 불티
+static func column(par: Node, k: float) -> GPUParticles3D:
+	var q := _p(par, 26, 3.6, Vector3.UP, 12, .9, 1.9, Vector3(.35, .5, .1), .9 * k, .7, 2.6, [[0, Color(.9, .35, .1, 0)], [.12, Color(.30, .16, .10, .55)], [.4, Color(.07, .065, .07, .50)], [1, Color(.05, .05, .06, 0)]], true, false, .35 * k)
+	q.position.y = 1.1 * k
+	return q
+static func embers(par: Node, k: float) -> GPUParticles3D:
+	var q := _p(par, 30, 1.9, Vector3.UP, 28, 1.2, 3.8, Vector3(.5, .7, .2), .032, .5, 1.4, [[0, Color(3.0, 1.5, .4, 1)], [.6, Color(2.4, .7, .1, 1)], [1, Color(1, .1, 0, 0)]], true, true, .5 * k)
+	q.position.y = .5
+	return q
+static func hoof(par: Node, p: Vector3) -> void: puff(par, p + Vector3(0, .08, 0), Color(.40, .40, .46, .34), 7, 1.9, .28, .6, .2)
+static func splash(par: Node, p: Vector3) -> void:
+	burst(par, p, Color(.62, .74, .92, .75), 46, 5.2, .06, .7, -12, false)
+	Snd.at("splash%d" % (randi() % 2), p, 2)
+## 부서진 조각
+static func debris(par: Node, p: Vector3, v: Vector3, n: int, mat: String) -> void:
+	var M := load("res://mat/%s.tres" % mat)
+	for i in n:
+		var b := RigidBody3D.new()
+		b.collision_layer = 0
+		b.collision_mask = 1
+		b.mass = .4
+		var c := CollisionShape3D.new()
+		var x := BoxShape3D.new()
+		var sz := Vector3(randf_range(.05, .12), randf_range(.02, .04), randf_range(.18, .52))
+		x.size = sz
+		c.shape = x
+		b.add_child(c)
+		var m := MeshInstance3D.new()
+		var g := BoxMesh.new()
+		g.size = sz
+		m.mesh = g
+		m.material_override = M
+		b.add_child(m)
+		par.add_child(b)
+		b.global_position = p + Vector3(randf_range(-.25, .25), randf_range(-.2, .3), randf_range(-.25, .25))
+		b.rotation = Vector3(randf(), randf(), randf()) * TAU
+		b.linear_velocity = v + Vector3(randf_range(-3, 3), randf_range(1.5, 4.5), randf_range(-3, 3))
+		b.angular_velocity = Vector3(randf_range(-14, 14), randf_range(-14, 14), randf_range(-14, 14))
+		var t := b.create_tween()
+		t.tween_interval(randf_range(5, 8))
+		t.tween_property(m, "scale", Vector3(.01, .01, .01), .5)
+		t.tween_callback(b.queue_free)
+static var marks: Array = []
+static func decal(par: Node, p: Vector3, tex: String, size: float, life := 45.0, a := 1.0) -> void:
+	var r := G.ray(p + Vector3(0, .5, 0), p - Vector3(0, 3, 0))
+	if r.is_empty(): return
+	var d := Decal.new()
+	d.texture_albedo = load("res://art/tex/%s.png" % tex)
+	d.size = Vector3(size, 1.2, size)
+	d.modulate = Color(1, 1, 1, a)
+	d.upper_fade = .3
+	d.lower_fade = .3
+	d.distance_fade_enabled = true
+	d.distance_fade_begin = 40
+	d.cull_mask = 1
+	par.add_child(d)
+	d.global_position = r.position
+	d.rotation.y = randf() * TAU
+	marks.append(d)
+	marks = marks.filter(func(q): return is_instance_valid(q))
+	if marks.size() > 40: marks.pop_front().queue_free()
+	var t := d.create_tween()
+	t.tween_interval(life)
+	t.tween_property(d, "modulate:a", 0.0, 4)
+	t.tween_callback(d.queue_free)
+static func scorch(par: Node, p: Vector3, s: float) -> void: decal(par, p, "scorch", s, 90)

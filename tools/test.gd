@@ -15,8 +15,11 @@ func _ready() -> void:
 	run.call_deferred()
 func fr(n: int) -> void:
 	for i in n: await get_tree().physics_frame
-func shot(n: String) -> void:
+func shot(n: String, warm := 0) -> void:
 	if not shots: return
+	if warm:
+		get_viewport().disable_3d = false
+		for i in warm: await RenderingServer.frame_post_draw
 	get_viewport().disable_3d = false
 	g.lamp_shadows()
 	var ts := Engine.time_scale
@@ -36,6 +39,7 @@ func tap(a: String) -> void:
 		e.pressed = v
 		Input.parse_input_event(e)
 func clear() -> void:
+	g.town.heat = 0
 	for x in G.guards:
 		if is_instance_valid(x): x.queue_free()
 	G.guards.clear()
@@ -54,6 +58,9 @@ func calm(n := 0) -> void:
 	g.hud.fade = 0
 	g.hud.cht = 0
 	clear()
+	g.town.ev_t = 999
+	g.town.rain_to = 0.0
+	g.town.rain = 0.0
 	g.tips = []
 	await fr(4)
 func run() -> void:
@@ -273,8 +280,10 @@ func s_fight() -> void:
 		tp(72, 34, 0)
 		for i in set_.size():
 			var e = g.spawn(set_[i], Vector3(70.5 + i * 1.5, 0, 28), 0, false, i == 0)
+			e.fierce_to(999)
 			e.raise(false)
 		p.hp = 6
+		p.draw_sword()
 		await auto_fight(3000, "f_" + set_[0] + str(set_.size()), 45 if shots and set_.size() > 1 else 0)
 func s_kill() -> void:
 	await calm()
@@ -322,7 +331,9 @@ func s_kill() -> void:
 	# 월광참
 	await calm()
 	tp(72, 34, 0)
+	g.town.heat = 3
 	for i in 5: g.spawn("sh", Vector3(72 + cos(i * 1.25) * 3.5, 0, 30 + sin(i * 1.25) * 3.5), 0, true, false).raise(false)
+	for x in live(): x.fierce_to(999)
 	await fr(8)
 	p.ki = 100
 	p.moon_slash()
@@ -344,7 +355,9 @@ func s_quick() -> void:
 	await shot("carry")
 	await calm()
 	tp(72, 34, 0)
+	g.town.heat = 3
 	for i in 5: g.spawn("sh", Vector3(72 + cos(i * 1.25) * 3.5, 0, 30 + sin(i * 1.25) * 3.5), 0, true, false).raise(false)
+	for x in live(): x.fierce_to(999)
 	await fr(8)
 	p.ki = 100
 	p.moon_slash()
@@ -633,3 +646,266 @@ func s_brute() -> void:
 		await fr(25)
 		if not is_instance_valid(e) or e.dead: break
 		print("poise %.1f stun %.1f wind %.1f D %.1f st %s hp %d mv %s" % [e.poise, e.stun, e.wind, e.global_position.distance_to(p.global_position), p.S.keys()[p.st], p.hp, e.mv.get("anim", "")])
+
+func s_town() -> void:
+	g.stroll()
+	g.hud.cht = 0
+	g.tips = []
+	var T = g.town
+	T.ev_t = 999
+	await fr(10)
+	print("props ", T.props.size(), " horses ", T.horses.size(), " fuel ", T.fuel.size(), " folk ", G.folk.size(), " guards ", live().size())
+	# 중립
+	clear()
+	tp(72, 40, 0)
+	var e = g.spawn("sh", Vector3(72, 0, 35), 0, true, false)
+	await fr(120)
+	print("neutral: ai ", e.ai, " met ", e.met)
+	# 소매치기
+	var n = T.person(Vector3(72, 0, 45), "talk", "man", 0)
+	await fr(3)
+	tp(72, 43.6, PI)
+	n.hyaw = 0
+	n.face = 0
+	await fr(4)
+	print("prompt ", n.prompt(), " behind ", n.behind())
+	var y0: int = G.sv.yen
+	n.use()
+	await fr(60)
+	print("stole ", G.sv.yen - y0, " heat ", T.heat)
+	# 주먹
+	n.brave = false
+	n.to(n.M.NORMAL)
+	tp(72, 43.8, PI)
+	for i in 5:
+		p.attack()
+		await fr(26)
+	print("punch: st ", n.m, " hp ", n.hp, " heat ", T.heat, " guard ai ", e.ai)
+	await fr(120)
+	print("heat ", T.heat, " guards ", live().size(), " alert ", live().filter(func(x): return x.alert()).size())
+	# 옷 갈아입기
+	n.to(n.M.DOWN, 90)
+	e.queue_free()
+	G.guards.erase(e)
+	tp(n.global_position.x + .8, n.global_position.z, PI)
+	print("strip ", p.strip_target() != null)
+	p.strip()
+	await fr(80)
+	print("look ", p.look, " heat ", T.heat)
+	await shot("disguise")
+	# 발차기
+	await calm()
+	tp(72, 40, 0)
+	e = g.spawn("sh", Vector3(72, 0, 38.4), 0, true, false)
+	await fr(4)
+	p.kick()
+	await fr(12)
+	await shot("kick")
+	await fr(50)
+	print("kick: dist ", e.global_position.distance_to(p.global_position), " down ", e.down, " heat ", T.heat)
+	# 물건
+	await calm()
+	var q = T.props.filter(func(b): return b.kind == "barrel")[0]
+	var o: Vector3 = q.global_position
+	tp(o.x, o.z + 1.0, 0, o.y + .1)
+	await fr(6)
+	g.scan()
+	print("near ", g.near.txt if g.near else "-")
+	p.lift(q)
+	await fr(30)
+	await shot("lift")
+	tp(72, 40, 0)
+	p.item = q
+	q.grab()
+	e = g.spawn("sh", Vector3(72, 0, 31), 0, true, false)
+	await fr(6)
+	p.throw_item()
+	await fr(70)
+	print("throw: down ", e.down, " prop left ", is_instance_valid(q))
+	# 불
+	await calm()
+	var hy: Vector3 = G.hays[5]
+	tp(hy.x + 5, hy.z + 3, atan2(5, 3))
+	T.ignite(hy + Vector3(1.2, 0, 0), 1.0, true)
+	await fr(150)
+	print("fires ", T.fires.size())
+	await shot("fire")
+	await fr(700)
+	print("fires later ", T.fires.size())
+	# 말
+	await calm()
+	var b = T.horses[0]
+	tp(b.global_position.x + 1.2, b.global_position.z, 0)
+	await fr(6)
+	g.scan()
+	print("near ", g.near.txt if g.near else "-")
+	p.mount_up(b)
+	await fr(20)
+	await shot("horse")
+	b.global_position = Vector3(72, .1, 60)
+	b.face = PI
+	p.yaw = 0
+	key("fwd")
+	key("run")
+	for i in 3: e = g.spawn("sh", Vector3(71.4 + i * .6, 0, 26 - i * 2), 0, true, false)
+	await fr(70)
+	await shot("gallop")
+	var mx := 0.0
+	for i in 150:
+		await fr(1)
+		mx = maxf(mx, b.sp)
+	print("horse z ", b.global_position.z, " max ", mx, " down ", live().filter(func(x): return x.down).size(), " dead ", 3 - live().size())
+	tap("crouch")
+	await fr(30)
+	print("jump off ", p.S.keys()[p.st], " y ", p.global_position.y)
+	key("fwd", false)
+	key("run", false)
+	for k in ["thief", "brawl", "harass", "ronin", "runaway", "fire", "drunk"]:
+		await calm()
+		tp(72, 20, 0)
+		T.start_event(k)
+		await fr(200)
+		print("event ", k, " folk ", G.folk.size(), " guards ", live().size(), " heat ", T.heat)
+	# 수배 5단계
+	await calm()
+	T.heat_up(5, "kill")
+	p.inv = 999
+	for i in 6:
+		await fr(180)
+		p.inv = 999
+		print("wanted: heat %.1f cold %.1f alert %d riders %d" % [T.heat, T.cold, live().filter(func(x): return x.alert()).size(), live().filter(func(x): return x.horse != null).size()])
+	await shot("wanted")
+func s_counter() -> void:
+	for k in ["sh", "cap", "brute"]:
+		await calm()
+		tp(72, 34, 0)
+		var e = g.spawn(k, Vector3(72, 0, 31.5), 0, false, false)
+		e.fierce_to(99)
+		e.raise(false)
+		for i in 500:
+			await fr(1)
+			if e.wind >= 0 and e.windt - e.wind < .06 and not e.mv.get("red", false):
+				p.pcd = 0
+				p.go(p.S.MOVE)
+				p.block()
+				await fr(12)
+				if p.counter > 0:
+					p.attack()
+					await fr(9)
+					await shot("counter_" + k)
+					await fr(50)
+					break
+		print("counter ", k, " dead ", e.dead, " poise ", e.poise if not e.dead else 0)
+func s_throw() -> void:
+	for k in ["barrel", "crate", "oke", "pot", "sign"]:
+		await calm()
+		var L: Array = g.town.props.filter(func(b): return b.kind == k)
+		if L.is_empty():
+			print(k, " none")
+			continue
+		var q = L[0]
+		tp(72, 40, 0)
+		await fr(20)
+		p.item = q
+		q.grab()
+		var e = g.spawn("sh", Vector3(72, 0, 31), 0, true, false)
+		await fr(6)
+		p.throw_item()
+		var s := ""
+		for i in 50:
+			await fr(1)
+			if is_instance_valid(q): s = "%v fl %.2f hits %d" % [q.global_position, q.flying, q.get_contact_count()]
+		print(k, " down ", e.down, " last ", s, " e ", e.global_position)
+var fc: Camera3D
+func eyecam(a: Vector3, b: Vector3, fov := 50.0) -> void:
+	if fc == null:
+		fc = Camera3D.new()
+		fc.far = 900
+		add_child(fc)
+	fc.fov = fov
+	fc.look_at_from_position(a, b)
+	fc.current = true
+func s_close() -> void:
+	await calm()
+	var T = g.town
+	g.hud.visible = false
+	var b = T.horses[0]
+	b.global_position = Vector3(72, .05, 40)
+	b.face = PI
+	tp(72, 41, 0)
+	p.mount_up(b)
+	await fr(30)
+	eyecam(Vector3(75.4, 1.5, 37.6), Vector3(72, 1.1, 40), 45)
+	await shot("c_horse")
+	p.cam.current = true
+	key("fwd")
+	key("run")
+	await fr(75)
+	var h0: Vector3 = b.global_position
+	eyecam(h0 + Vector3(3.8, .9, -2.8), h0 + Vector3(0, 1.1, 0), 50)
+	await shot("c_gallop")
+	p.ride_slash()
+	await fr(13)
+	h0 = b.global_position
+	eyecam(h0 + Vector3(2.4, 1.6, -4.4), h0 + Vector3(0, 1.2, 0), 50)
+	await shot("c_slash")
+	key("fwd", false)
+	key("run", false)
+	p.cam.current = true
+	# 말 탄 대원
+	T.heat = 4
+	p.inv = 999
+	p.cam.current = true
+	for i in 2:
+		var gg = g.spawn("sh", Vector3(71 + i * 2, 0, 16), 0, false, false)
+		gg.ride(T.add_horse(Vector3(71 + i * 2, .1, 12), 0))
+		gg.fierce_to(99)
+		gg.raise(false)
+	await fr(64)
+	await shot("c_riders")
+	g.hud.visible = true
+	print("riders y ", live().map(func(x): return x.global_position))
+
+func s_rain() -> void:
+	await calm()
+	var T = g.town
+	g.hud.visible = false
+	# 불
+	# 비
+	T.rain_to = 1.0
+	T.rain = 1.0
+	T.wet = 1.0
+	T.thunder = 99
+	T.rfx.restart()
+	tp(72, 40, 0)
+	p.cam.current = true
+	await fr(80)
+	await shot("c_rain", 9)
+	eyecam(Vector3(70.6, 1.1, 38), Vector3(73.5, .6, 28), 55)
+	await fr(40)
+	await shot("c_rain2", 9)
+	g.hud.visible = true
+
+func s_act() -> void:
+	await calm()
+	g.hud.fade = 0
+	tp(72, 34, 0)
+	for i in 3: g.spawn("sh", Vector3(71 + i, 0, 30.6 - (i % 2)), 0, false, false).fierce_to(99)
+	for x in live(): x.raise(false)
+	await fr(5)
+	p.kick()
+	await fr(16)
+	eyecam(p.global_position + Vector3(3.6, 1.2, -1.2), p.global_position + Vector3(0, 1.0, -1.8), 55)
+	await shot("a_kick")
+	p.cam.current = true
+	await calm()
+	tp(72, 34, 0)
+	var T = g.town
+	T.heat = 4
+	for i in 2:
+		var gg = g.spawn("sh", Vector3(71 + i * 2, 0, 15), 0, false, false)
+		gg.ride(T.add_horse(Vector3(71 + i * 2, .1, 15), 0))
+		gg.fierce_to(99)
+		gg.raise(false)
+	await fr(75)
+	await shot("a_riders")

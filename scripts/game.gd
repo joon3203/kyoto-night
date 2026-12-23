@@ -8,6 +8,7 @@ var pet: GPUParticles3D
 var beam: MeshInstance3D
 var box: Node3D
 var folk: Node3D
+var town: Town
 var tc: Camera3D
 var state := "title"
 var M: Dictionary = Story.CH[0]
@@ -87,6 +88,8 @@ func _ready() -> void:
 			if not (x == 122.0 and z == -45.0): WAY.append(Vector3(x, 0, z))
 	for q in [[-98,-90],[-98,-45],[-98,0],[-98,38],[-98,75],[-130,-90],[-157,-90],[-157,-45],[-157,0],[-130,0],[148,75],[168,75],[150,0],[-60,0],[-60,-90]]:
 		WAY.append(Vector3(q[0], 1.3 if q[0] == -60 else City.height(q[0], q[1]), q[1]))
+	town = Town.new()
+	add_child(town)
 	player = preload("res://scripts/player.gd").new()
 	box.add_child(player)
 	player.ctrl = false
@@ -118,7 +121,7 @@ func make_beam() -> void:
 	cy.cap_bottom = false
 	beam.mesh = cy
 	var sh := Shader.new()
-	sh.code = "shader_type spatial;render_mode unshaded,blend_add,cull_disabled,depth_draw_never,shadows_disabled,fog_disabled;void fragment(){float e=pow(abs(dot(NORMAL,VIEW)),2.0);ALBEDO=vec3(1.0,.55,.2);ALPHA=e*.085*smoothstep(0.0,.7,UV.y);}"
+	sh.code = "shader_type spatial;render_mode unshaded,blend_add,cull_disabled,depth_draw_never,shadows_disabled,fog_disabled;void fragment(){float e=pow(abs(dot(NORMAL,VIEW)),2.0);ALBEDO=vec3(1.0,.55,.2);ALPHA=e*.05*smoothstep(0.0,.7,UV.y);}"
 	var sm := ShaderMaterial.new()
 	sm.shader = sh
 	beam.material_override = sm
@@ -188,7 +191,8 @@ func fill_folk() -> void:
 		if kp or n.role in ["soba", "vendor"]:
 			var k: String = shop if kp else ("soba" if n.role == "soba" else "shu")
 			add_inter(n, 3.6 if kp else 2.2, trade_text.bind(k), trade.bind(k, n), 2.0)
-		else: add_inter(n, 1.9, "말을 건다", n.speak)
+		else: talk_to(n)
+func talk_to(n) -> void: add_inter(n, 1.9, n.prompt, n.use)
 func top_at(x: float, z: float) -> Vector3:
 	var r := G.ray(Vector3(x, 60, z), Vector3(x, -6, z))
 	return r.position if r else Vector3(x, City.height(x, z), z)
@@ -261,8 +265,22 @@ func pet_cat(i: int, c: Node3D) -> void:
 	hud.say("골골골  (고양이 %d/%d)" % [G.sv.cats.size(), cats.size()], 1.6)
 	player.hp = mini(player.mhp, player.hp + 1)
 const GOODS := {"soba": ["소바를 먹는다 (체력 회복)", 5], "sake": ["연막 두 개를 산다", 8], "cloth": ["어둠빛 옷감을 두른다 (4분간 덜 보인다)", 10], "shu": ["수리검 네 개를 산다", 6]}
-func trade_text(k: String) -> String: return "%s  %d냥" % GOODS[k]
+var robbed_at := {}
+func trade_text(k: String) -> String:
+	if player.h.drawn and not chase: return "돈을 내놓으라고 위협한다"
+	return "%s  %d냥" % GOODS[k]
 func trade(k: String, n) -> void:
+	if player.h.drawn:
+		if robbed_at.has(n):
+			hud.bark(n, "아까 다 가져갔잖아요…!", 2.5)
+			return
+		robbed_at[n] = true
+		n.say("beg", 3)
+		n.acting = 5
+		n.h.play("Hands_Up_Loop", .15)
+		town.money(randi_range(18, 32))
+		town.crime("rob", player.global_position, 2)
+		return
 	if G.sv.yen < GOODS[k][1]:
 		hud.bark(n, "냥이 모자란데.", 2.5)
 		return
@@ -326,7 +344,7 @@ func title() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	get_tree().paused = false
 	var b := [["밤으로 나선다" if G.sv.m == 0 else "이어서 나선다", func(): brief(G.sv.m)]]
-	b.append(["교토 산책", stroll])
+	b.append(["밤거리", stroll])
 	if G.sv.m > 0:
 		b.append(["처음부터", func():
 			G.sv.m = 0
@@ -340,7 +358,7 @@ func title() -> void:
 		G.save()
 		title()])
 	b.append(["나가기", func(): get_tree().quit()])
-	hud.show_panel("교토의 밤", "등불을 끄며 다니는 밀사와, 등불을 끄지 않는 등롱 가게의 이야기.", b, [], true)
+	hud.show_panel("교토의 밤", "이야기를 따라가거나, 밤거리에 풀려나 아무 일이나 벌이거나.", b, [], true)
 func quality(q: int) -> void:
 	ft = 0
 	fn = 0
@@ -392,6 +410,9 @@ func scene(id: String) -> void:
 	player.velocity = Vector3.ZERO
 	if player.st == player.S.HIDE: player.leave_hide()
 	player.carry = null
+	if player.item: player.put_item()
+	if player.st == player.S.RIDE: player.dismount()
+	player.undress()
 	player.go(player.S.LOCK)
 	player.ctrl = false
 	player.crouch = false
@@ -616,13 +637,21 @@ func clean() -> void:
 			if String(v.name).begins_with("keg") and v.position.distance_to(p) < .3: k.vis_node = v
 		G.kegs.append(k)
 	for l in get_tree().get_nodes_in_group("lamp"):
-		if world.is_ancestor_of(l) and l.on != l.start_on: l.set_on(l.start_on)
+		if world.is_ancestor_of(l):
+			l.visible = true
+			if l.on != l.start_on: l.set_on(l.start_on)
 	shop_dark(false)
 	Look.dawn(env, 0)
 	set_snow(false)
 	folk.visible = true
 	fill_folk()
+	for n in folk.get_children(): n.queue_free() if n.get("temp") else null
 	scatter_coins()
+	robbed_at = {}
+	inter = inter.filter(func(q): return not q.has("door") and not (not q.p is Vector3 and (not is_instance_valid(q.p) or q.p.is_queued_for_deletion() or q.p.get("temp"))))
+	for n in folk.get_children(): n.queue_free() if n.has_meta("extra") else null
+	door_at = Vector3.INF
+	town.reset(M.get("free", false), M.get("wx", "clear" if not M.get("free", false) else ""))
 func begin(n: int) -> void:
 	G.sv.m = n
 	M = G.mission(n)
@@ -658,7 +687,7 @@ func start_play() -> void:
 	Snd.koto(9, -2)
 	warn = 0
 func stroll() -> void:
-	M = {"free": true, "t": "교토 산책", "steps": [["shop", "", ""]], "g": 3, "lv": 0}
+	M = {"free": true, "t": "밤거리", "steps": [["shop", "", ""]], "g": 7, "lv": 0}
 	clean()
 	hud.close()
 	hud.fade = 1
@@ -668,7 +697,26 @@ func stroll() -> void:
 	player.cam.current = true
 	populate(p, Vector3.INF)
 	start_play()
-	tips = ["등불 열 개에 기억이 잠들어 있다. 높은 곳을 찾아봐라.", "망루의 줄을 타면 거리를 가로지른다. 고양이도 열 마리 있다."]
+	extra_walkers()
+	story_door()
+	tips = ["여기선 뭐든 건드려도 된다. 다만 누가 보고 있는지는 살펴라.", "뒤에서 E면 소매치기, 물건 앞에서 E면 들어 올린다. 왼쪽 클릭으로 던진다.", "Z는 발차기. 사람도 물건도 난간 밖으로 날아간다.", "수배되면 쓰러진 사람의 옷을 T로 갈아입어라. 안 보이는 곳에서.", "말은 E로 타고 B로 부른다. 달리다 Space를 누르면 뛰고, C를 누르면 안장에서 몸을 날린다.", "H로 칼을 뽑고 넣는다. 가로등을 들어 던지면 불이 붙는다."]
+func extra_walkers() -> void:
+	for i in 16:
+		var q: Vector3 = WAY[randi() % WAY.size()]
+		if absf(q.x + 60) < 32: continue
+		var n = town.person(q + Vector3(randf_range(-2, 2), 0, randf_range(-2, 2)), "walk", "haru" if randf() < .5 else "man")
+		n.temp = false
+		n.set_meta("extra", true)
+		if n.model == "haru" and town.rain_to > 0: n.umbrella()
+func story_door() -> void:
+	var n: int = G.sv.m
+	var m := G.mission(n)
+	var d := add_inter(place(m.from), 2.4, "이야기를 잇는다:  " + m.t, func():
+		inter = inter.filter(func(q): return not q.has("door"))
+		brief(n), 2)
+	d["door"] = true
+	door_at = place(m.from)
+var door_at := Vector3.INF
 func set_snow(v: bool) -> void:
 	if v == snowing: return
 	snowing = v
@@ -806,13 +854,18 @@ func win() -> void:
 	hud.show_panel(M.t, "이 밤의 이름은 “%s”.\n%d분 %02d초, 들킨 횟수 %d번, 벤 사람 %d명, 도약 %d번. 품삯 %d냥." % [rk, int(elt) / 60, int(elt) % 60, spots, kills, player.stats.leap, y] + ("\n하나를 익혀라." if ups.size() else ""), [] if ups.size() else [["다음 밤", func(): brief(n)]], ups)
 func lose(s: String) -> void:
 	if state != "play": return
+	if town.free:
+		var cut := mini(G.sv.yen, 5 + G.sv.yen / 5)
+		G.sv.yen -= cut
+		G.save()
+		s = "눈을 뜨니 강가였다. 주머니에서 %d냥이 사라졌다." % cut
 	state = "lost"
 	slowmo(.35, 1.0)
 	Snd.hot = false
 	if s == "": s = ["밀서는 빗물에 젖었다. 등롱 가게의 불은 아침까지 켜져 있었다.", "마지막으로 본 것은 하늘이 아니라, 멀리 켜진 등불 하나였다.", "하루는 세 그릇을 지었고, 세 그릇이 모두 식었다."][randi() % 3]
 	await real(2.4)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	hud.show_panel("쓰러지다", s, [["다시 이 밤으로", func(): begin(G.sv.m)], ["처음 화면", title]])
+	hud.show_panel("쓰러지다", s, [["다시 거리로" if M.get("free", false) else "다시 이 밤으로", func(): stroll() if M.get("free", false) else begin(G.sv.m)], ["처음 화면", title]])
 
 # 이케다야 앞 버티기
 func start_wave() -> void:
@@ -963,9 +1016,10 @@ func iai_group() -> Array:
 	if L.is_empty(): return []
 	L.sort_custom(func(a, b): return a.global_position.distance_squared_to(player.global_position) < b.global_position.distance_squared_to(player.global_position))
 	if not G.see(player.global_position + Vector3(0, 1.4, 0), L[0].eye()): return []
+	if town.free and town.heat <= 0 and not player.h.drawn: return []
 	return L.filter(func(g): return g.global_position.distance_to(L[0].global_position) < 7).slice(0, 3)
-func iai() -> void:
-	var L := iai_group()
+func iai(who: Array = []) -> void:
+	var L := who if who.size() else iai_group()
 	if L.is_empty() or state != "play": return
 	state = "iai"
 	player.ctrl = false
@@ -1090,6 +1144,7 @@ func hitstop(s: float) -> void: hs = maxf(hs, s)
 func spotted() -> void:
 	chase = true
 	spots += 1
+	if town.free: return
 	if wave < 0 and boss == null: hud.say("들켰다", 1.2)
 func glint(g, red: bool) -> void:
 	var p: Vector3 = g.h.tip_pos(.8) if g.kind != "bow" else g.eye()
@@ -1097,6 +1152,8 @@ func glint(g, red: bool) -> void:
 	Snd.at("red" if red else "glint", p, 2 if red else -4)
 	hud.warn(g, red)
 func smash(p: Vector3, r: float) -> void:
+	for q in town.props.duplicate():
+		if is_instance_valid(q) and not q.held and q.center().distance_to(p + Vector3(0, .6, 0)) < r * .62: q.shatter()
 	for k in G.kegs.duplicate():
 		if k.global_position.distance_to(p) < r: k.struck()
 func combo_kill() -> void:
@@ -1117,7 +1174,7 @@ func pause(v: bool) -> void:
 		state = "pause"
 		get_tree().paused = true
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-		hud.show_panel("잠시 숨는다", (M.steps[step][1] + "." if end_kind == "" else "등불을 켜러 간다."), [["계속", func(): pause(false)], ["이 밤을 다시", func(): begin(G.sv.m) if not M.get("free", false) else stroll()],
+		hud.show_panel("잠시 숨는다", ("거리는 그대로 있다." if M.get("free", false) else M.steps[step][1] + "." if end_kind == "" else "등불을 켜러 간다."), [["계속", func(): pause(false)], ["이 밤을 다시" if not M.get("free", false) else "밤거리를 새로", func(): begin(G.sv.m) if not M.get("free", false) else stroll()],
 			["화질: " + Q[G.sv.q], func():
 				auto = false
 				quality((G.sv.q + 1) % 3)
@@ -1160,6 +1217,9 @@ func scan() -> void:
 	near = null
 	var p: Vector3 = player.global_position
 	if not player.st in [player.S.MOVE]: return
+	if player.item:
+		near = {"p": p, "txt": "내려놓는다    왼쪽 클릭  던진다", "f": player.put_item, "dy": 1.0}
+		return
 	if player.carry:
 		near = {"p": p, "txt": "시신을 숨긴다" if player.near_any_hide(2.6) else "내려놓는다", "f": player.drop_body, "dy": 1.0}
 		return
@@ -1179,11 +1239,40 @@ func scan() -> void:
 		if g.dead and not g.gone and not g.carried and g.global_position.distance_to(p) < 1.7 and not chase and bs > 1:
 			near = {"p": g.global_position, "txt": "시신을 옮긴다", "f": player.pick_body.bind(g), "dy": 1}
 			return
+	for b in town.horses:
+		if is_instance_valid(b) and b.rider != player and b.global_position.distance_to(p) < (2.0 if b.rider == null else 2.6) and bs > .9:
+			near = {"p": b.global_position, "txt": "끌어내리고 탄다" if b.rider else "말을 진정시킨다" if b.runaway else "말에 탄다" if b.owned or not b.tied else "말을 훔쳐 탄다", "f": player.mount_up.bind(b), "dy": 2}
+			return
+	if near == null:
+		var bd := 1.35
+		for q in town.props:
+			if not is_instance_valid(q) or q.held: continue
+			var D: float = q.global_position.distance_to(p + f * .5)
+			if D < bd and absf(q.global_position.y - p.y) < 1:
+				bd = D
+				near = {"p": q.global_position, "txt": "들어 올린다", "f": player.lift.bind(q), "dy": 1}
+		if near: return
+		for l in get_tree().get_nodes_in_group("lamp"):
+			if l.kind == "andon" and l.on and l.visible and l.global_position.distance_to(p) < 1.6:
+				near = {"p": l.global_position, "txt": "등불을 집어 든다", "f": take_lamp.bind(l), "dy": 1}
+				return
 	if near == null and knock <= 0 and not chase:
 		for q in doors:
 			if q.distance_to(p) < 1.5:
 				near = {"p": q, "txt": "문을 두드린다", "f": knock_door.bind(q), "dy": 1}
 				return
+func take_lamp(l) -> void:
+	var b := Prop.new()
+	var v: Node3D = load("res://art/bld/andon.glb").instantiate()
+	b.setup("andon", v)
+	box.add_child(b)
+	b.add_child(v)
+	b.light_up()
+	b.global_position = l.global_position
+	town.props.append(b)
+	l.visible = false
+	l.on = false
+	player.lift(b)
 func knock_door(q: Vector3) -> void:
 	knock = 8
 	player.go(player.S.THROW, .7)
@@ -1194,6 +1283,9 @@ func knock_door(q: Vector3) -> void:
 	await get_tree().create_timer(1.6, false).timeout
 	hud.bark_at(q + Vector3(0, 1.6, 0), Story.LINES.door[randi() % 4], 3)
 func use() -> void:
+	if player.st == player.S.RIDE and player.ctrl:
+		player.dismount()
+		return
 	if near and player.ctrl: (near.f as Callable).call()
 
 # ───────────────────────── 매 프레임 ─────────────────────────
@@ -1216,6 +1308,7 @@ func _process(_d: float) -> void:
 		ls = .5
 		lamp_shadows()
 	Snd.crowd.volume_db = lerpf(Snd.crowd.volume_db, (-19.0 - clampf(Vector2(player.global_position.x - 50, player.global_position.z).length() - 40, 0, 60) * .5) if state == "play" and not chase and end_kind == "" else -60.0, minf(1, rd))
+	town.sky_tick(rd)
 	if state == "title":
 		ta += rd
 		tc.global_position = Vector3(70.4 + sin(ta * .07) * .6, 1.75 + sin(ta * .11) * .12, 37.5)
@@ -1224,7 +1317,10 @@ func _process(_d: float) -> void:
 		return
 	pet.global_position = player.global_position + Vector3(0, 4, 0)
 	var gl := goal()
-	beam.visible = state == "play" and gl != Vector3.INF and wave < 0 and not (boss and is_instance_valid(boss) and boss.alert())
+	if gl == Vector3.INF and door_at != Vector3.INF and state == "play":
+		beam.visible = true
+		beam.global_position = door_at + Vector3(0, 23, 0)
+	else: beam.visible = state == "play" and gl != Vector3.INF and wave < 0 and not (boss and is_instance_valid(boss) and boss.alert())
 	if gl != Vector3.INF:
 		beam.global_position = gl + Vector3(0, 23, 0)
 		pet.global_position -= (gl - player.global_position).normalized() * 6
@@ -1246,11 +1342,12 @@ func _process(_d: float) -> void:
 		if g.dead: continue
 		if g.alert(): ch = true
 		if g.attacking(): attackers += 1
-	if chase and not ch and kills == kl: hud.say("따돌렸다", 1.4)
+	if chase and not ch and kills == kl and not town.free: hud.say("따돌렸다", 1.4)
 	if not ch: kl = kills
 	chase = ch
+	town.tick(d)
 	Snd.hot = ch and Snd.mood == ""
-	if chase and boss == null and wave < 0:
+	if chase and boss == null and wave < 0 and not town.free:
 		reinf += d
 		if reinf > 26 and G.guards.filter(func(g): return not g.dead).size() < 26:
 			reinf = 0

@@ -3,8 +3,11 @@
 [resource]
 resource_name = "skin"
 vertex_color_use_as_albedo = true
-metallic_specular = 0.4
-roughness = 0.52
+albedo_color = Color(1.24, 1.02, 0.86, 1)
+roughness = 0.46
+rim_enabled = true
+rim = 0.45
+rim_tint = 0.6
 subsurf_scatter_enabled = true
-subsurf_scatter_strength = 0.35
+subsurf_scatter_strength = 0.45
 subsurf_scatter_skin_mode = true
